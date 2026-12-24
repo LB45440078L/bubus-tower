@@ -1,5 +1,6 @@
 // Volume, sound effects and the current song. The band itself is in music.js.
 import { Band, Song } from './music.js';
+import { SONGS, players } from './songs.js';
 
 const N = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const note = s => { const m = /^([A-G])(#?)(\d)$/.exec(s); return 440 * 2 ** ((N[m[1]] + (m[2] ? 1 : 0) + (m[3] - 4) * 12 - 9) / 12); };
@@ -24,8 +25,15 @@ export class Audio {
     set(this.master, o.mute ? 0 : 1); set(this.mus, (o.music / 5) ** 1.6 * 1.4); set(this.out, (o.sfx / 5) ** 1.6 * 1.7);
   }
   sleep(on) { if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume(); }
-  song(id) { this.want = id; if (!this.ctx || this.cur?.id === id && !this.cur.done) return; const t = this.ctx.currentTime; this.cur?.stop(t); this.cur = id ? new Song(this.band, id, t + .12) : null; }
-  hush() { this.cur?.stop(this.ctx.currentTime, .5); this.cur = null; this.want = null; }
+  /** Switch songs. The players are fetched first; the others follow quietly in the background. */
+  async song(id) {
+    this.want = id; if (!this.ctx || this.cur?.id === id && !this.cur.done) return;
+    this.cur?.stop(this.ctx.currentTime); this.cur = null;
+    try { await this.band.need(players(id)); } catch { return; }          // no connection: play on without music
+    if (this.want !== id || this.cur) return;
+    this.cur = new Song(this.band, id, this.ctx.currentTime + .12);
+    if (!this.ahead) { this.ahead = true; for (const k in SONGS) await this.band.need(players(k)).catch(() => {}); }
+  }
   danger(on) { this.cur?.danger(on); }
   muffle(on) { if (this.band) this.band.tone.frequency.setTargetAtTime(on ? 520 : 15000, this.ctx.currentTime, .12); }
   tone(f, t, d, type, v, to = this.out, slide = 0) {
@@ -39,7 +47,7 @@ export class Audio {
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0008, t + d); s.connect(b).connect(g).connect(to); s.start(t); s.stop(t + d);
   }
   arp(list, d, type = 'square', v = .12) { const t = this.ctx.currentTime; list.forEach((n, i) => this.tone(note(n), t + i * d, d * 2.4, type, v)); }
-  play(k) {
+  play(k, n = 0) {
     if (!this.ctx || this.opt.mute || !this.opt.sfx) return; const t = this.ctx.currentTime;
     switch (k) {
       case 'jump': return this.tone(300, t, .16, 'square', .09, this.out, 640);
@@ -52,8 +60,10 @@ export class Audio {
       case 'coin': {                       // coins in a row climb a scale
         this.streak = t - this.lastCoin < .9 ? Math.min(this.streak + 1, 9) : 0; this.lastCoin = t;
         const f = note('B5') * 2 ** ([0, 2, 4, 5, 7, 9, 11, 12, 14, 16][this.streak] / 12 - .25);
-        this.tone(f, t, .09, 'square', .07); this.tone(f * 1.335, t + .06, .3, 'square', .08); return this.tone(f * 2.67, t + .06, .22, 'sine', .07);
+        this.tone(f, t, .09, 'square', .07); this.tone(f * 1.335, t + .06, .3, 'square', .08); if (n >= 10) this.arp(n >= 20 ? ['E6', 'G6', 'B6', 'E7'] : ['G6', 'B6'], .055, 'triangle', .12);
+        return this.tone(f * 2.67, t + .06, .22, 'sine', .07);
       }
+      case 'double': return this.arp(['C5', 'E5', 'G5', 'C6', 'E6', 'G6', 'C7'], .07, 'triangle', .22);
       case 'tally': return this.tone(1250, t, .04, 'square', .05);
       case 'reveal': return this.arp(['C6', 'G6', 'C7'], .05, 'triangle', .22);
       case 'step': return this.hiss(t, .03, .035, 900);

@@ -1,4 +1,4 @@
-import { TEXT, PHYS, ROW } from './config.js';
+import { PHYS, ROW, COIN_VALUES } from './config.js';
 import { World } from './world.js';
 import { Renderer } from './render.js';
 import { Audio } from './audio.js';
@@ -22,15 +22,15 @@ const FX = {
   bonk: e => { view.burst(e.x, e.y, 12, [GOLD, WHITE, PINK], { speed: 150 }); view.shake = 5; stop = .05; },
   poof: e => view.burst(e.x, e.y, 18, [MINT, WHITE, LILAC], { speed: 130, size: 5 }),
   dizzy: e => { view.burst(e.x, e.y, 12, [GOLD], { speed: 130 }); view.shake = 5; stop = .05; },
-  coin: e => view.burst(e.x, e.y, 6, [GOLD, WHITE], { speed: 70, life: .4 }),
-  star: e => { view.burst(e.x, e.y, 26, [GOLD, WHITE], { speed: 170, life: .9, size: 4 }); ui.toast('A star!'); },
+  coin: e => view.burst(e.x, e.y, e.n >= 10 ? 14 : 6, e.n === 1 ? [WHITE, SKY] : [GOLD, WHITE], { speed: e.n >= 10 ? 120 : 70, life: .4 }),
+  star: e => { view.burst(e.x, e.y, 26, [GOLD, WHITE], { speed: 170, life: .9, size: 4 }); ui.toast(world.allStars ? 'All 3 stars! Your pesos count double' : `Star ${world.stars.filter(Boolean).length} of 3`); },
   heart: e => { view.burst(e.x, e.y, 8, [PINK], { heart: 1, speed: 80, g: 60, life: 1 }); ui.toast('One more life'); },
   life: e => { view.burst(e.x, e.y, 8, [PINK], { heart: 1, speed: 80, g: 60, life: 1 }); ui.toast('Your pesos bought a life!'); },
   shield: e => { view.burst(e.x, e.y, 14, [SKY], {}); ui.toast('Bubble! It blocks one hit'); },
   snow: e => { view.burst(e.x, e.y, 20, [SKY, WHITE], { speed: 150 }); ui.toast('The sea is frozen'); },
   check: e => { view.burst(e.x, e.y, 10, [GOLD, PINK], { speed: 90, g: 80, life: .9 }); ui.toast('Checkpoint'); },
   spring: e => { view.squash = -.24; view.burst(e.x, e.y, 10, [PINK, WHITE], { speed: 90 }); },
-  pesos: e => view.float(e.n >= 4 ? 2 : e.n - 1, e.x, e.y),
+  pesos: e => view.float(COIN_VALUES.indexOf(e.n), e.x, e.y),
   respawn: () => { view.snap(); view.wipe(true, false); },
   crack: e => view.burst(e.x, e.y - 14, 4, [LILAC], { speed: 30, up: 0, spread: 60 }),
   crumble: e => view.burst(e.x, e.y - 6, 18, [LILAC, WHITE], { speed: 50, up: 0, size: 5, spread: e.n }),
@@ -61,7 +61,7 @@ function mixed(focus) {
 function setVol(k, v) { save[k] = Math.max(0, Math.min(5, v)); save.mute = false; mixed(`[data-vol=${k}]`); }
 
 const DO = {
-  title: () => { idleScene(); ui.title(save); }, select: () => { idleScene(); ui.select(save); }, start: () => start(0), help: () => ui.help('title'),
+  title: () => { idleScene(); ui.title(save); }, select: () => { idleScene(); ui.select(save); }, start: () => start(0), help: () => ui.help('title'), coins: () => ui.coins(),
   play: b => start(+b.dataset.i), next: () => start(level + 1), restart: () => start(level), resume,
   sound: () => ui.sound(save),
   mute: () => { save.mute = !save.mute; mixed('[data-do=mute]'); if (state === 'play') ui.toast(save.mute ? 'Sound off' : 'Sound on'); },
@@ -84,7 +84,7 @@ function menuKeys() {
 
 function finish() {
   const b = save.best[level], best = !b || world.time < b.time;
-  save.best[level] = { time: best ? world.time : b.time, coins: Math.max(world.coins, b?.coins || 0), stars: world.stars.map((s, i) => s || !!b?.stars?.[i]) };
+  save.best[level] = { time: best ? world.time : b.time, pesos: Math.max(world.pesos, b?.pesos || 0), stars: world.stars.map((s, i) => s || !!b?.stars?.[i]) };
   save.unlocked = Math.max(save.unlocked, Math.min(level + 1, 4)); store();
   state = 'clear'; ui.playing(false); ui.clear(world, best, world.lv.final, k => audio.play(k));
 }
@@ -103,7 +103,7 @@ function tick(dt) {
     acc -= PHYS.step;
     world.step(state === 'play' ? input.step() : { x: state === 'title' ? .42 : 0 });
   }
-  for (const e of world.events) { if (state !== 'title') { audio.play(e.type); FX[e.type]?.(e); } }
+  for (const e of world.events) { if (state !== 'title') { audio.play(e.type, e.n); FX[e.type]?.(e); } }
   world.events.length = 0;
   if (state === 'play') {
     const h = world.lv.hints[hint]; if (h && world.p.y >= h[0] * ROW && world.time > 3.4) { ui.toast(h[1]); hint++; }

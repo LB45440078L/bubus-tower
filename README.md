@@ -28,7 +28,8 @@ Netlify, Cloudflare Pages and itch.io also work: upload the folder as it is.
 
 - **Texts, the final message, lives:** `js/config.js`
 - **Towers:** `js/levels.js`, written as a chain of jumps (`.p(gap, up, length, kind)`)
-- **Music:** `js/songs.js`, one song per tower written as chords and notes
+- **Pesos:** `js/config.js` (`LEVEL_PESOS`, `STAR_BONUS`, enemy rewards). Coin values are dealt out so each tower holds exactly that much
+- **Music:** `js/songs.js`, one song per tower written as chords and notes, plus who plays what
 - **Art:** edit the PNGs in `assets/`, or the scripts that make them:
   `tools/build_bubu.py` cuts the five Bubu strips into frames, `tools/build_art.py` draws the rest,
   `tools/build_font.py` makes the peso sign (`pip install pillow numpy scipy fonttools`)
@@ -45,3 +46,5 @@ surface, plays an hour of random button mashing, and checks the game rules and t
 ## Credits
 
 three.js (MIT) and the Jersey fonts (SIL Open Font License) are in `vendor/` with their licences.
+The instruments in `assets/sounds/` are recordings from the FluidR3 GM soundfont by Frank Wen (CC BY 3.0),
+packed by `tools/build_sounds.py`. Keep `CREDITS.txt` with them when you publish.

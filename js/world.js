@@ -1,6 +1,6 @@
 // The whole game simulation. No drawing and no sound in here: it only fills
 // `events`, which main.js turns into particles and noises.
-import { CIRC, PHYS as P, LIVES, MAX_LIVES, COINS_PER_LIFE } from './config.js';
+import { CIRC, PHYS as P, LIVES, MAX_LIVES, PESOS_PER_LIFE, STAR_BONUS } from './config.js';
 import { TOWERS, mod } from './levels.js';
 
 export const wrapD = (a, b) => mod(a - b + CIRC / 2, CIRC) - CIRC / 2;   // signed a-b around the tower
@@ -26,6 +26,9 @@ export class World {
     this.p = { h: 0 };
     this.spawn();
   }
+  get allStars() { return this.stars.every(Boolean); }
+  /** What this climb pays at the exit. */
+  get pesos() { return this.coins * (this.allStars ? STAR_BONUS : 1); }
   emit(type, x = this.p.x, y = this.p.y, n) { this.events.push({ type, x, y, n }); }
 
   spawn() {
@@ -239,26 +242,26 @@ export class World {
       if (!p.ground) p.vy = Math.max(p.vy, 260);        // little bounce in mid-air
       if (f.kind === 'ball') { f.stun = 3; this.emit('dizzy', f.x, f.y + f.h + 18); continue; }
       f.hp--; f.stun = .45; f.kick = p.face * 120; this.emit('bonk', f.x, f.y + (f.h || 0) + 16);
-      if (f.hp <= 0) { f.dead = true; this.emit('poof', f.x, f.y + (f.h || 0) + 16); this.addCoins(f.homeHp * 2, f.x, f.y + (f.h || 0) + 30); }
+      if (f.hp <= 0) { f.dead = true; this.emit('poof', f.x, f.y + (f.h || 0) + 16); if (f.worth && !f.paid) { f.paid = true; this.addCoins(f.worth, f.x, f.y + (f.h || 0) + 30); } }
     }
     if (p.atk > ATTACK_TIME) { p.atk = -1; p.thump = false; }
   }
 
   addCoins(n, x = this.p.x, y = this.p.y + 40) {
     this.emit('pesos', x, y, n);
-    const before = Math.floor(this.coins / COINS_PER_LIFE);
+    const before = Math.floor(this.coins / PESOS_PER_LIFE);
     this.coins += n;
-    if (Math.floor(this.coins / COINS_PER_LIFE) > before) { this.lives = Math.min(MAX_LIVES, this.lives + 1); this.emit('life', this.p.x, this.p.y + 40); }
+    if (Math.floor(this.coins / PESOS_PER_LIFE) > before) { this.lives = Math.min(MAX_LIVES, this.lives + 1); this.emit('life', this.p.x, this.p.y + 40); }
   }
 
   touch() {
     const p = this.p, lv = this.lv, mid = p.y + 26;
     for (const i of lv.items) {
       if (i.got || Math.abs(wrapD(i.x, p.x)) > 24 || Math.abs(i.y - mid) > 34) continue;
-      i.got = true; this.emit(i.kind, i.x, i.y);
-      if (i.kind === 'coin') this.addCoins(1, i.x, i.y + 12);
+      i.got = true; this.emit(i.kind, i.x, i.y, i.value);
+      if (i.kind === 'coin') this.addCoins(i.value, i.x, i.y + 12);
       if (i.kind === 'heart') this.lives = Math.min(MAX_LIVES, this.lives + 1);
-      if (i.kind === 'star') this.stars[i.id] = true;
+      if (i.kind === 'star') { this.stars[i.id] = true; if (this.allStars) this.emit('double'); }
       if (i.kind === 'shield') p.shield = true;
       if (i.kind === 'snow') this.frozen = 9;
     }

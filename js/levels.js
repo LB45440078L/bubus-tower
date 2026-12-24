@@ -2,7 +2,7 @@
 // platform before it, so jumps stay possible by construction.
 //   p(gap, up, len, kind)  next platform: gap/len in columns, up in rows
 //   A normal jump clears 3 rows with gap 1, or 2 rows with gap 2.
-import { COLS, CELL, ROW } from './config.js';
+import { COLS, CELL, ROW, LEVEL_PESOS, FOE_PESOS } from './config.js';
 
 const LIFT = 1.5;                // lift width in columns, wide enough to stop on
 const mod = (a, n) => ((a % n) + n) % n;
@@ -52,11 +52,31 @@ class Tower {
     this.walls.push({ x: (this.cur.c + c + .5) * CELL, y: this.top, w: CELL, h: rows * ROW, kind: 'wall', dx: 0, dy: 0 });
     return this;
   }
-  exit() { this.goal = { x: this.mid(), y: this.top }; this.rows = this.cur.row; return this; }
+  exit() { this.goal = { x: this.mid(), y: this.top }; this.rows = this.cur.row; this.mint(); return this; }
+  /** Gives every coin a value so that the tower is worth exactly LEVEL_PESOS. */
+  mint() {
+    for (const f of this.foes) f.worth = FOE_PESOS[f.kind] || 0;
+    const coins = this.items.filter(i => i.kind === 'coin'), left = LEVEL_PESOS - this.foes.reduce((s, f) => s + f.worth, 0);
+    // a few P20, some P1, and the rest P5 with as many P10 as it takes
+    let mix = null;
+    for (let n20 = 3; n20 >= 0 && !mix; n20--) for (const n1 of [5, 10, 0, 15]) {
+      const rest = coins.length - n20 - n1, n10 = (left - 20 * n20 - n1 - 5 * rest) / 5;
+      if (rest >= 0 && Number.isInteger(n10) && n10 >= 0 && n10 <= rest) { mix = { n20, n1, n10 }; break; }
+    }
+    if (!mix) throw Error(`cannot split P${left} over ${coins.length} coins`);
+    // the harder a coin is to reach, the more it is worth
+    const by = [...coins].sort((a, b) => b.hard - a.hard || b.y - a.y);
+    for (const c of coins) c.value = 5;
+    for (let k = 0; k < mix.n20; k++) {              // one treasure in each third of the climb
+      const zone = by.filter(c => c.value === 5 && Math.min(mix.n20 - 1, Math.floor(c.y / this.goal.y * mix.n20)) === k); (zone[0] || by.find(c => c.value === 5)).value = 20;
+    }
+    by.filter(c => c.value === 5).slice(0, mix.n10).forEach(c => { c.value = 10; });
+    [...coins].sort((a, b) => a.y - b.y).filter(c => c.value === 5).slice(0, mix.n1).forEach(c => { c.value = 1; });
+  }
   // things on the current platform
   get top() { return this.cur.row * ROW; }
   mid(off = 0) { return (this.cur.c + this.cur.len / 2 + off) * CELL; }
-  item(kind, off = 0, up = 1) { this.items.push({ kind, x: this.mid(off), y: this.top + up * ROW }); return this; }
+  item(kind, off = 0, up = 1) { this.items.push({ kind, x: this.mid(off), y: this.top + up * ROW, hard: ({ crumble: 3, ice: 1, beltL: 1, beltR: 1 }[this.cur.kind] || 0) + (up > 2 ? 2 : 0) }); return this; }
   coin(n = this.cur.len, up = 1) { for (let i = 0; i < n; i++) this.item('coin', (i - (n - 1) / 2) * .8, up); return this; }
   star(off, up) { return this.item('star', off, up); }
   check(off = 0) { this.checks.push({ x: this.mid(off), y: this.top }); return this; }

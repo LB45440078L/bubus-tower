@@ -150,7 +150,7 @@ function rules() {
   mk(0, (w, go, put) => { const l = w.lv.plats.find(p => p.kind === 'lift'); put(l.x, l.y0); check('lift offers itself', w.action()?.type === 'lift'); go(4, { upPressed: true }); check('lift carries Bubu up', Math.abs(w.p.y - l.y1) < 1, w.p.y); go(4, { downPressed: true }); check('lift goes down again', Math.abs(w.p.y - l.y0) < 1, w.p.y); go(4, { upPressed: true }); w.p.x += 80; w.p.ground = null; go(6); check('empty lift returns', l.y === l.y0); });
   mk(0, (w, go, put) => { const d = w.lv.doors[0]; put(d.x, d.y); go(3, { upPressed: true }); check('door leads to its twin', w.p.state === 'play' && Math.abs(wrapD(w.p.x, d.to.x)) < 2 && w.p.y === d.to.y); });
   mk(0, (w, go, put, log) => { const f = foe(w, 'slime'); put(f.x - 5, f.y); check('slime costs one life', w.lives === 4 && w.p.hurt > 0 && w.p.state === 'play', w.lives); go(1); check('then Bubu is briefly safe', w.lives === 4); });
-  mk(0, (w, go, put, log) => { const f = foe(w, 'slime'); put(f.x - 45, f.y); go(.5, { attackPressed: true }); check('hammer beats a slime', f.dead && w.coins === 2 && w.lives === 5); });
+  mk(0, (w, go, put, log) => { const f = foe(w, 'slime'); put(f.x - 45, f.y); go(.5, { attackPressed: true }); check('hammer beats a slime', f.dead && w.coins === 5 && w.lives === 5); });
   mk(3, (w, go, put) => { const f = foe(w, 'grump'); put(f.x - 45, f.y); go(.5, { attackPressed: true }); const once = f.hp; w.p.x = f.x - 45; go(.5, { attackPressed: true }); check('horned slime needs two hits', once === 1 && f.dead); });
   mk(1, (w, go, put) => { const f = foe(w, 'ball'); f.t = 0; put(f.x - 45, f.y); go(.4, { attackPressed: true }); check('ball only gets dizzy', f.stun > 2 && !f.dead); w.p.x = f.x; go(.3); check('dizzy ball is harmless', w.lives === 5); });
   mk(1, (w, go, put, log) => { const f = foe(w, 'ball'); w.check = w.lv.checks[1]; f.t = 0; put(f.x, f.y); go(.5, {}, () => w.p.state === 'dead'); check('ball knocks Bubu out', w.p.state === 'dead' && w.lives === 4); go(1.5); check('and back to the checkpoint', w.p.state === 'play' && Math.abs(w.p.y - w.check.y) < 2); });
@@ -162,7 +162,15 @@ function rules() {
   mk(0, (w, go, put) => { put(60, 0); w.water = 40; go(.1); check('sea costs a life', w.lives === 4 && w.p.how === 'splash'); go(1.4); check('sea steps back afterwards', w.water <= w.check.y - 170 && w.waterWait > 1); });
   mk(0, (w, go, put) => { put(60, 0); w.p.shield = true; w.water = 40; go(.05); check('bubble saves from the sea', w.lives === 5 && !w.p.shield && w.p.vy > 400); });
   mk(0, (w, go, put) => { const f = foe(w, 'slime'); put(f.x - 200, f.y); w.p.shield = true; w.p.x = f.x; w.p.y = f.y; go(.1); check('bubble blocks a hit', w.lives === 5 && !w.p.shield); });
-  mk(0, (w, go, put, log) => { w.coins = 24; w.addCoins(1); check('25 coins earn a life', w.lives === 6); });
+  mk(0, (w, go, put, log) => { w.coins = 99; w.addCoins(1); check('P100 gives a life', w.lives === 6); });
+  for (let i = 0; i < 5; i++) mk(i, (w, go, put) => {
+    // pick up everything and beat everyone, twice over: the tower must pay exactly P250, then P500
+    const total = w.lv.items.reduce((s, i) => s + (i.value || 0), 0) + w.lv.foes.reduce((s, f) => s + f.worth, 0);
+    const grab = kind => { for (const it of w.lv.items.filter(i => i.kind === kind)) { w.spawn(); w.p.x = ((it.x % CIRC) + CIRC) % CIRC; w.p.y = it.y - 26; w.touch(); } };
+    const foes = w.lv.foes; w.lv.foes = []; grab('coin'); w.lv.foes = foes;
+    for (let round = 0; round < 2; round++) { for (const f of foes) for (let h = 0; h < 2 && f.kind !== 'ball' && !f.dead; h++) { w.spawn(); w.p.inv = 9; w.p.ground = null; w.p.x = f.x; w.p.y = f.y + (f.h || 0); w.p.face = 1; w.p.atk = .15; w.p.atkHit = new Set(); w.stepAttack(P.step); } w.resetActors(); }
+    check(`tower ${i + 1} holds P250`, total === 250 && w.coins === 250 && w.pesos === 250, `${total}/${w.coins}`); w.lv.foes = []; grab('star'); check(`tower ${i + 1} pays P500 with 3 stars`, w.pesos === 500, w.pesos);
+  });
   mk(0, (w, go, put, log) => { w.lives = 1; put(60, 0); w.water = 40; go(3); check('no lives left ends the climb', w.p.state === 'over' && log.filter(e => e === 'over').length === 1); });
   mk(0, (w, go, put) => { put(w.lv.goal.x, w.lv.goal.y); go(.1, { upPressed: true }); check('exit wins the tower', w.p.state === 'won'); });
   const w = new World(0); for (let i = 0; i < 120 * 11; i++) w.step({ x: 0 }); const a = w.water; for (let i = 0; i < 1200; i++) w.step({ x: 0 }); check('sea waits, then rises', a === -90 && w.water > -30, w.water);
@@ -177,6 +185,8 @@ if (only === null || only === 'rules') {
 
 // ----------------------------------------------- floors, random play, songs
 import { SONGS, parseBar } from '../js/songs.js';
+import { Song } from '../js/music.js';
+const index = await fetch('../assets/sounds/index.json').then(r => r.json());
 import { TOWERS } from '../js/levels.js';
 import { CIRC as AROUND } from '../js/config.js';
 
@@ -209,11 +219,11 @@ function mash(n, minutes) {
 function songs() {
   const bad = [];
   for (const [id, s] of Object.entries(SONGS)) {
-    if (s.arp.length !== s.bar || s.bass.length !== s.bar || Object.values(s.drums).some(d => d.length !== s.bar)) bad.push(`${id}: a pattern has the wrong length`);
+    for (const [sec, n, lead, band] of s.form) if (n > s[sec].length || (lead && !(lead in index)) || band.split(' ').some(x => { const [who, how] = x.split(':'); return !(who === 'perc' || who in index) || typeof Song.prototype[how] !== 'function'; })) bad.push(`${id}: bad arrangement line ${sec} ${lead} ${band}`);
     for (const k of ['A', 'B']) s[k].forEach((t, i) => {
       const b = parseBar(t); if (b.length !== s.bar) bad.push(`${id} ${k}${i + 1}: ${b.length} steps instead of ${s.bar}`);
-      for (const n of b.notes) if (n.len >= 4 || n.at === 0) for (const c of b.tones) {      // long notes may not rub a semitone above a chord note
-        if (((n.midi - c) % 12 + 12) % 12 === 1 && !b.tones.some(x => (n.midi - x) % 12 === 0)) bad.push(`${id} ${k}${i + 1}: ${t}`);
+      for (const n of b.notes) if (n.len >= 4 || n.at === 0) for (const tones of [b.chords[n.at >= s.bar / 2 ? b.chords.length - 1 : 0].tones]) for (const c of tones) {      // long notes may not rub a semitone above a chord note
+        if (((n.midi - c) % 12 + 12) % 12 === 1 && !tones.some(x => (n.midi - x) % 12 === 0)) bad.push(`${id} ${k}${i + 1}: ${t}`);
       }
     });
   }

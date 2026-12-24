@@ -371,7 +371,7 @@ export class Renderer {
       for (const i of lv.items) if (i.kind === 'star' && !i.got) this.icon('glow', 0, i.x, i.y - 2, { r: R_PATH - 4, near: 0, cy: 40, kx: .8 * pulse, ky: .8 * pulse });
       for (const i of lv.items) if (!i.got) {
         const bob = Math.sin(t * 3 + i.x * .05) * 3;
-        this.icon(i.kind, i.kind === 'coin' ? t * 9 + i.x * .03 : t * 6, i.x, i.y - 20 + bob);
+        this.icon(i.kind === 'coin' ? 'coin' + i.value : i.kind, i.kind === 'coin' ? t * 9 + i.x * .03 : t * 6, i.x, i.y - 20 + bob);
       }
       for (const c of lv.checks) if (!c.start) this.icon('lantern', c.lit ? 1 + Math.floor(t * 6) % 2 : 0, c.x, c.y - 1, { r: R_WALL + 10, cy: 39, near: 0 });
       for (const s of lv.springs) this.icon('spring', s.t < .09 ? 1 : s.t < .28 ? 2 : 0, s.x, s.y - 1, { cy: 39 });

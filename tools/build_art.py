@@ -101,28 +101,33 @@ def bat(f):
 PESO = [".XXXXXX..", ".XX...XX.", "XXXXXXXXX", ".XX...XX.", "XXXXXXXXX", ".XXXXXX..", ".XX......", ".XX......", ".XX......"]
 
 
-def coin(f):
-    """A Philippine peso, spinning."""
-    s = Spr(); rx = [11, 8, 4, 1, 4, 8][f]; gold, dark, lite = (255, 208, 84), (206, 124, 40), (255, 244, 188)
-    s.ell(20, 20, rx, 11, gold); s.shade(lambda x, y: (232, 158, 52) if x > 20 + rx * .62 or y > 28 else None)
-    s.outline((112, 54, 36))
+#        radius, metal, dark, light, centre (or None)
+COINS = {1: (9, (206, 212, 230), (104, 108, 146), (255, 255, 255), None), 5: (11, (255, 208, 84), (190, 108, 36), (255, 244, 188), None),
+         10: (12, (206, 212, 230), (176, 98, 36), (255, 255, 255), (255, 208, 84)), 20: (13, (255, 196, 70), (92, 92, 140), (255, 246, 190), (226, 232, 246))}
+
+
+def coin(f, v):
+    """Philippine pesos, spinning: silver P1, brass P5, two-tone P10 and P20."""
+    s = Spr(); r, c, dark, lite, core = COINS[v]; rx = round(r * [1, .74, .38, .08, .38, .74][f]) or 1
+    s.ell(20, 20, rx, r, c); edge = mix(c, (120, 60, 60), .35)
+    s.shade(lambda x, y: edge if x > 20 + rx * .66 or y > 20 + r * .74 else None)
+    if core and rx > 2: s.ell(20, 20, max(1, round((r - 3) * rx / r)), r - 3, core)
+    s.outline((92, 48, 48))
     if rx > 5:
-        s.d.ellipse([20 - rx + 1, 10, 20 + rx - 1, 30], outline=lite if f == 0 else (244, 186, 70))
         for y, row in enumerate(PESO):
-            cols = range(9) if f == 0 else [0, 1, 3, 5, 7, 8]
-            for k, x in enumerate(cols):
-                if row[x] == "X": s.px([(16 + k if f == 0 else 17 + k, 16 + y)], dark)
-    elif rx > 2: s.rect(20, 14, 1, 12, dark)
-    if rx > 2: s.px([(20 - rx + 2, 15), (20 - rx + 2, 16), (20 - rx + 3, 14)], (255, 255, 240))
+            for k, x in enumerate(range(9) if f == 0 else [0, 1, 3, 5, 7, 8]):
+                if row[x] == "X": s.px([((16 if f == 0 else 17) + k, 16 + y)], dark)
+    elif rx > 2: s.rect(20, 15, 1, 11, dark)
+    if rx > 2: s.px([(20 - rx + 1, 17), (20 - rx + 1, 18), (20 - rx + 2, 15)], lite)
     return s
 
 
-DIGITS = {"+": ["...", ".X.", "XXX", ".X.", "..."], "1": [".X.", "XX.", ".X.", ".X.", "XXX"], "2": ["XX.", "..X", ".X.", "X..", "XXX"], "4": ["X.X", "X.X", "XXX", "..X", "..X"]}
+DIGITS = {"+": ["...", ".X.", "XXX", ".X.", "..."], "1": [".X.", "XX.", ".X.", ".X.", "XXX"], "2": ["XX.", "..X", ".X.", "X..", "XXX"], "5": ["XXX", "X..", "XX.", "..X", "XX."], "0": ["XXX", "X.X", "X.X", "X.X", "XXX"]}
 
 
 def gain(n):
     """Little '+P n' that floats up from a coin."""
-    s = Spr(); c = (255, 230, 130); x = 5
+    s = Spr(); c = (236, 240, 255) if n == 1 else (255, 230, 130); x = 1 if n > 9 else 5
     def dig(ch, x):
         for y, row in enumerate(DIGITS[ch]):
             for k, v in enumerate(row):
@@ -130,8 +135,10 @@ def gain(n):
     dig("+", x)
     for y, row in enumerate(PESO):
         for k, v in enumerate(row):
-            if v == "X": s.px([(x + 9 + k, 15 + y)], c)
-    s.px([(x + 10, 24), (x + 11, 24)], c); dig(str(n), x + 21); s.outline((74, 32, 60)); return s
+            if v == "X": s.px([(x + 7 + k, 15 + y)], c)
+    s.px([(x + 8, 24), (x + 9, 24)], c)
+    for k, ch in enumerate(str(n)): dig(ch, x + 18 + k * 8)
+    s.outline((74, 32, 60)); return s
 
 
 def glow():
@@ -224,11 +231,11 @@ def sprites():
         "slime": [slime(f, (120, 220, 172)) for f in range(4)],
         "grump": [slime(f, (240, 134, 150), True) for f in range(4)],
         "ball": [ball(f) for f in range(4)], "bat": [bat(f) for f in range(4)],
-        "coin": [coin(f) for f in range(6)],
+        **{f"coin{v}": [coin(f, v) for f in range(6)] for v in COINS},
         "heart": [heart((255, 92, 124)), heart((255, 92, 124), -1)],
         "star": [star(f) for f in range(4)], "bubble": [bubble()], "snow": [snow()],
         "lantern": [lantern(f) for f in range(3)], "spring": [spring(f) for f in range(3)],
-        "gain": [gain(1), gain(2), gain(4)],
+        "gain": [gain(v) for v in COINS],
         "ui": [heart((88, 74, 136), 0, False), star(0, (88, 74, 136))],
     }
     sheet = Image.new("RGBA", (C * 8, C * len(rows) + 80)); meta = {}

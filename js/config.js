@@ -16,7 +16,12 @@ export const TEXT = {
 
 export const LIVES = 5;
 export const MAX_LIVES = 9;
-export const COINS_PER_LIFE = 25;
+// Pesos: every tower holds exactly this much (coins + enemies). Finding all
+// three stars multiplies whatever was collected, so a perfect climb pays double.
+export const LEVEL_PESOS = 250, STAR_BONUS = 2;
+export const COIN_VALUES = [1, 5, 10, 20];
+export const FOE_PESOS = { slime: 5, bat: 5, grump: 10 };      // paid once per enemy
+export const PESOS_PER_LIFE = 100;
 
 // World measures, in game pixels.
 export const COLS = 24, CELL = 40, ROW = 24;
