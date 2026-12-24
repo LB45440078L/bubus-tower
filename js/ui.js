@@ -1,0 +1,77 @@
+// HTML overlay: HUD, menus, toasts. Icons are cut from the sprite sheet.
+import { TEXT, COINS_PER_LIFE, LIVES } from './config.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+export const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+export class UI {
+  constructor() { this.ic = {}; this.last = {}; }
+  async icons() {
+    const meta = await fetch('assets/sprites.json').then(r => r.json()), img = new Image(); img.src = 'assets/sprites.png'; await img.decode();
+    const cut = (sx, sy, x, y, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, sx + x, sy + y, w, h, 0, 0, w, h); return c.toDataURL(); };
+    const at = (n, f) => [meta[n][0] + f * 40, meta[n][1]];
+    this.ic = { heart: cut(...at('heart', 0), 13, 14, 15, 13), noheart: cut(...at('ui', 0), 13, 14, 15, 13), coin: cut(...at('coin', 0), 9, 9, 23, 23), star: cut(...at('star', 0), 7, 8, 27, 25), nostar: cut(...at('ui', 1), 7, 8, 27, 25), snow: cut(...at('snow', 0), 8, 8, 24, 25) };
+    const b = new Image(); b.src = 'assets/bubu.png'; await b.decode();
+    const c = document.createElement('canvas'); c.width = 46; c.height = 42; c.getContext('2d').drawImage(b, 31, 16, 46, 42, 0, 0, 46, 42); this.ic.bubu = c.toDataURL();
+    $('#me').src = this.ic.bubu;
+  }
+  img(n, cls = '') { return `<img src="${this.ic[n]}" class="px ${cls}" alt="">`; }
+  set(k, v, fn) { if (this.last[k] !== v) { const old = this.last[k]; this.last[k] = v; fn(old); } }
+
+  hud(w, act, r, touch) {
+    this.set('lives', w.lives, old => { $('#lives').innerHTML = Array.from({ length: Math.max(LIVES, w.lives) }, (_, i) => this.img(i < w.lives ? 'heart' : 'noheart')).join(''); $('#lives').setAttribute('aria-label', `${w.lives} lives`); if (old > w.lives) this.kick('#lives'); });
+    this.set('coins', w.coins, () => { $('#coins').innerHTML = this.img('coin') + `<b>${w.coins}</b>`; $('#next').style.width = (w.coins % COINS_PER_LIFE) / COINS_PER_LIFE * 100 + '%'; if (w.coins) this.kick('#coins'); });
+    this.set('stars', w.stars.join(), () => { $('#stars').innerHTML = w.stars.map(s => this.img(s ? 'star' : 'nostar')).join(''); });
+    this.set('time', clock(w.time), () => { $('#time').textContent = clock(w.time); });
+    const pc = y => Math.max(0, Math.min(1, (y + 90) / (w.height + 90))) * 100;
+    $('#sea').style.height = pc(w.water) + '%'; $('#me').style.bottom = pc(w.p.y) + '%'; $('#flag').style.bottom = pc(w.check.y) + '%';
+    const near = w.waterOn && w.p.y - w.water < 110 && w.p.state === 'play';
+    this.set('danger', near, () => document.body.classList.toggle('danger', near));
+    this.set('ice', w.frozen > 0 ? Math.ceil(w.frozen) : 0, () => { $('#ice').innerHTML = w.frozen > 0 ? this.img('snow') + `<b>${Math.ceil(w.frozen)}</b>` : ''; });
+    const lab = act && { exit: 'Finish!', door: 'Enter', lift: 'Go up' }[act.type];
+    this.set('act', lab, () => { $('#act').hidden = !lab; $('#act').innerHTML = lab ? `<i>${touch ? '' : '↑'}</i>${lab}` : ''; $('#tup').classList.toggle('ready', !!lab); });
+    if (lab) $('#act').style.top = r.feetY - 84 * r.cssScale + 'px';
+  }
+  kick(s) { const e = $(s); e.classList.remove('kick'); void e.offsetWidth; e.classList.add('kick'); }
+  toast(t, cls = '') { const e = $('#toast'); e.textContent = t; e.className = 'show ' + cls; clearTimeout(this.tt); this.tt = setTimeout(() => { e.className = ''; }, 3400); }
+  show(html, cls = '') {
+    const m = $('#menu'); m.innerHTML = html; m.className = 'open ' + cls;
+    (m.querySelector('[data-first]') || m.querySelector('button:not([disabled])'))?.focus({ preventScroll: true });
+  }
+  hide() { $('#menu').className = ''; $('#menu').innerHTML = ''; document.activeElement?.blur?.(); }
+  playing(on) { document.body.classList.toggle('playing', on); }
+
+  title(save) {
+    this.show(`<div class="title"><h1>${esc(TEXT.title)}</h1><p class="tag">${esc(TEXT.tagline)}</p>
+      <button class="btn big" data-do="${save.unlocked ? 'select' : 'start'}" data-first>${save.unlocked ? 'Continue' : 'Play'}</button>
+      <div class="row"><button class="btn soft" data-do="help">How to play</button><button class="btn soft" data-do="mute">${save.mute ? 'Sound: off' : 'Sound: on'}</button></div></div>`, 'bare');
+  }
+  select(save) {
+    this.show(`<div class="panel wide"><h2>Choose a tower</h2><div class="cards">${TEXT.towers.map((t, i) => {
+      const b = save.best[i], open = i <= save.unlocked;
+      return `<button class="card t${i + 1}" data-do="play" data-i="${i}" ${open ? '' : 'disabled'} ${i === Math.min(save.unlocked, 4) ? 'data-first' : ''}><span class="mini"></span><b>${esc(t.name)}</b><small>${open ? esc(t.sub) : 'Locked'}</small>
+        <span class="stars">${[0, 1, 2].map(s => this.img(b?.stars?.[s] ? 'star' : 'nostar')).join('')}</span><small>${b ? `${clock(b.time)} · ${b.coins} coins` : open ? 'Not climbed yet' : '&nbsp;'}</small></button>`;
+    }).join('')}</div><button class="btn soft" data-do="title">Back</button></div>`);
+  }
+  help(back) {
+    this.show(`<div class="panel"><h2>How to play</h2><p>Climb to the glowing door before the sea catches you.</p>
+      <dl class="keys"><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Move</dd><dt><kbd>Space</kbd></dt><dd>Jump. Hold it to jump higher</dd><dt><kbd>X</kbd></dt><dd>Swing the hammer</dd><dt><kbd>↑</kbd></dt><dd>Doors and lifts</dd><dt><kbd>Esc</kbd></dt><dd>Pause</dd></dl>
+      <ul class="tips"><li>${this.img('heart')} Five lives. ${COINS_PER_LIFE} coins earn another.</li><li>${this.img('star')} Three stars hide in every tower.</li><li>${this.img('snow')} Snowflakes freeze the sea for a while.</li></ul>
+      <button class="btn" data-do="${back}">Got it</button></div>`);
+  }
+  pause(save) {
+    this.show(`<div class="panel slim"><h2>Paused</h2><button class="btn" data-do="resume" data-first>Resume</button><button class="btn soft" data-do="restart">Restart tower</button><button class="btn soft" data-do="mute">${save.mute ? 'Sound: off' : 'Sound: on'}</button><button class="btn soft" data-do="select">Leave tower</button></div>`);
+  }
+  over(w) {
+    this.show(`<div class="panel slim"><h2>Splash!</h2><p>Bubu needs a towel and another try. You climbed ${Math.round(Math.min(1, Math.max(0, w.check.y / w.height)) * 100)}% of the tower.</p><button class="btn" data-do="restart" data-first>Try again</button><button class="btn soft" data-do="select">Choose a tower</button></div>`);
+  }
+  clear(w, best, last) {
+    this.show(`<div class="panel slim low"><h2>Tower cleared!</h2><div class="stars huge">${w.stars.map(s => this.img(s ? 'star' : 'nostar')).join('')}</div>
+      <p class="stats"><span>${this.img('coin')}${w.coins}</span><span>${this.img('heart')}${w.lives}</span><span>${clock(w.time)}${best ? ' best!' : ''}</span></p>
+      <button class="btn" data-do="${last ? 'ending' : 'next'}" data-first>${last ? 'Continue' : 'Next tower'}</button><button class="btn soft" data-do="select">All towers</button></div>`, 'soft');
+  }
+  ending() {
+    this.show(`<div class="panel slim love low"><h2>${esc(TEXT.endingTitle)}</h2><p>${esc(TEXT.endingMessage).replace(/\n/g, '<br>')}</p><button class="btn" data-do="select" data-first>Back to the towers</button></div>`, 'soft');
+  }
+}

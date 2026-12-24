@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Bubu's Tower</title>
+<meta name="description" content="A tiny panda climbs five rotating towers before the sea catches up.">
+<meta name="theme-color" content="#0d0f33">
+<link rel="icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="modulepreload" href="vendor/three.core.js">
+<link rel="modulepreload" href="vendor/three.module.js">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div class="tl"><div id="lives" role="img"></div><div id="coins"></div><div class="bar"><i id="next"></i></div></div>
+  <div class="tr"><div id="stars"></div><div id="time">0:00</div><button id="pause" aria-label="Pause"><i></i><i></i></button></div>
+  <div id="ice"></div>
+  <div id="climb"><div id="sea"></div><div id="flag"></div><img id="me" class="px" alt=""></div>
+  <div id="act" hidden></div>
+</div>
+<div id="toast" role="status"></div>
+<div id="touch">
+  <div class="pad"><button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button></div>
+  <div class="pad right"><button data-k="up" id="tup" aria-label="Use door or lift">▲</button><button data-k="attack" aria-label="Hammer">BONK</button><button data-k="jump" class="j" aria-label="Jump">JUMP</button></div>
+</div>
+<div id="menu" class="open bare"><p class="loading">Lighting the stars…</p></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

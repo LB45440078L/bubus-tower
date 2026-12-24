@@ -1,0 +1,32 @@
+{
+ "cell": [
+  108,
+  92
+ ],
+ "anchor": [
+  54,
+  78
+ ],
+ "anims": {
+  "idle": {
+   "row": 0,
+   "count": 10
+  },
+  "walk": {
+   "row": 1,
+   "count": 6
+  },
+  "run": {
+   "row": 2,
+   "count": 10
+  },
+  "jump": {
+   "row": 3,
+   "count": 10
+  },
+  "attack": {
+   "row": 4,
+   "count": 10
+  }
+ }
+}
