@@ -49,7 +49,7 @@ class Tower {
   }
   wall(rows = 2, off = null) {   // solid block, by default on the far end
     const c = off ?? (this.dir > 0 ? this.cur.len - 1 : 0);
-    this.walls.push({ x: (this.cur.c + c + .5) * CELL, y: this.top, w: CELL, h: rows * ROW });
+    this.walls.push({ x: (this.cur.c + c + .5) * CELL, y: this.top, w: CELL, h: rows * ROW, kind: 'wall', dx: 0, dy: 0 });
     return this;
   }
   exit() { this.goal = { x: this.mid(), y: this.top }; this.rows = this.cur.row; return this; }

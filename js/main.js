@@ -6,18 +6,18 @@ import { Input } from './input.js';
 import { UI } from './ui.js';
 
 const KEY = 'bubus-tower-v1';
-const save = { unlocked: 0, best: {}, mute: false };
+const save = { unlocked: 0, best: {}, mute: false, music: 4, sfx: 4 };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* private mode: just don't remember */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* same */ } };
 
-const audio = new Audio(save.mute), ui = new UI(), input = new Input(() => audio.wake());
+const audio = new Audio(save), ui = new UI(), input = new Input(() => audio.wake());
 const view = new Renderer(document.querySelector('#game'));
 let world, state = 'title', acc = 0, last = 0, level = 0, stop = 0, hint = 0;
 
 const PINK = [1, .45, .6], GOLD = [1, .84, .4], WHITE = [1, 1, 1], MINT = [.55, .92, .75], SKY = [.7, .9, 1], LILAC = [.72, .58, .95];
 const FX = {
-  jump: e => view.burst(e.x, e.y + 2, 5, [WHITE], { speed: 40, up: 10, life: .3 }),
-  land: e => view.burst(e.x, e.y + 2, 6, [WHITE], { speed: 60, up: 14, life: .3 }),
+  jump: e => { view.squash = -.16; view.burst(e.x, e.y + 2, 5, [WHITE], { speed: 40, up: 10, life: .3 }); },
+  land: e => { view.squash = .2; view.burst(e.x, e.y + 2, 6, [WHITE], { speed: 60, up: 14, life: .3 }); },
   thump: e => { view.burst(e.x, e.y + 4, 8, [GOLD, WHITE], { speed: 90, up: 50, life: .35 }); view.shake = 3; },
   bonk: e => { view.burst(e.x, e.y, 12, [GOLD, WHITE, PINK], { speed: 150 }); view.shake = 5; stop = .05; },
   poof: e => view.burst(e.x, e.y, 18, [MINT, WHITE, LILAC], { speed: 130, size: 5 }),
@@ -25,11 +25,13 @@ const FX = {
   coin: e => view.burst(e.x, e.y, 6, [GOLD, WHITE], { speed: 70, life: .4 }),
   star: e => { view.burst(e.x, e.y, 26, [GOLD, WHITE], { speed: 170, life: .9, size: 4 }); ui.toast('A star!'); },
   heart: e => { view.burst(e.x, e.y, 8, [PINK], { heart: 1, speed: 80, g: 60, life: 1 }); ui.toast('One more life'); },
-  life: e => { view.burst(e.x, e.y, 8, [PINK], { heart: 1, speed: 80, g: 60, life: 1 }); ui.toast('Coins earned a life!'); },
+  life: e => { view.burst(e.x, e.y, 8, [PINK], { heart: 1, speed: 80, g: 60, life: 1 }); ui.toast('Your pesos bought a life!'); },
   shield: e => { view.burst(e.x, e.y, 14, [SKY], {}); ui.toast('Bubble! It blocks one hit'); },
   snow: e => { view.burst(e.x, e.y, 20, [SKY, WHITE], { speed: 150 }); ui.toast('The sea is frozen'); },
   check: e => { view.burst(e.x, e.y, 10, [GOLD, PINK], { speed: 90, g: 80, life: .9 }); ui.toast('Checkpoint'); },
-  spring: e => view.burst(e.x, e.y, 10, [PINK, WHITE], { speed: 90 }),
+  spring: e => { view.squash = -.24; view.burst(e.x, e.y, 10, [PINK, WHITE], { speed: 90 }); },
+  pesos: e => view.float(e.n >= 4 ? 2 : e.n - 1, e.x, e.y),
+  respawn: () => { view.snap(); view.wipe(true, false); },
   crack: e => view.burst(e.x, e.y - 14, 4, [LILAC], { speed: 30, up: 0, spread: 60 }),
   crumble: e => view.burst(e.x, e.y - 6, 18, [LILAC, WHITE], { speed: 50, up: 0, size: 5, spread: e.n }),
   hurt: e => { view.burst(e.x, e.y, 14, [PINK, WHITE], { speed: 140 }); view.shake = 8; stop = .08; },
@@ -41,28 +43,39 @@ const FX = {
 };
 
 function start(i, mode = 'play') {
-  level = i; world = new World(i); view.setWorld(world); acc = 0; hint = 0; input.clear(); audio.song(i); ui.last = {};
+  level = i; world = new World(i); view.setWorld(world); view.wipe(true, true); acc = 0; hint = 0; input.clear(); audio.song(mode === 'play' ? 't' + i : 'title'); audio.muffle(false); ui.last = {};
   state = mode; ui.playing(mode === 'play');
-  if (mode === 'play') { ui.hide(); ui.toast(TEXT.towers[i].name); }
+  if (mode === 'play') { ui.hide(); ui.banner(i); }
 }
 /** Menus sit on top of a tower with Bubu strolling around it. */
 function idleScene() { if (state !== 'title') { start(Math.min(save.unlocked, 4), 'title'); world.waterWait = 1e9; } }
 
-function pause() { if (state === 'play' && world.p.state !== 'won') { state = 'pause'; ui.pause(save); ui.playing(false); } }
-function resume() { state = 'play'; ui.hide(); ui.playing(true); input.clear(); }
+function pause() { if (state === 'play' && world.p.state !== 'won') { state = 'pause'; ui.pause(save, world); ui.playing(false); audio.muffle(true); } }
+function resume() { state = 'play'; audio.muffle(false); ui.hide(); ui.playing(true); input.clear(); }
+
+/** Apply and remember volumes, redraw the mixer if it is on screen, keep the focus. */
+function mixed(focus) {
+  audio.levels(); store(); const m = document.querySelector('.mixer'); if (!m) return;
+  m.outerHTML = ui.mixer(save); document.querySelector(focus)?.focus();
+}
+function setVol(k, v) { save[k] = Math.max(0, Math.min(5, v)); save.mute = false; mixed(`[data-vol=${k}]`); }
 
 const DO = {
   title: () => { idleScene(); ui.title(save); }, select: () => { idleScene(); ui.select(save); }, start: () => start(0), help: () => ui.help('title'),
   play: b => start(+b.dataset.i), next: () => start(level + 1), restart: () => start(level), resume,
-  mute: () => { save.mute = !save.mute; audio.mute(save.mute); store(); state === 'pause' ? ui.pause(save) : state === 'title' && ui.title(save); },
-  ending: () => ui.ending(),
+  sound: () => ui.sound(save),
+  mute: () => { save.mute = !save.mute; mixed('[data-do=mute]'); if (state === 'play') ui.toast(save.mute ? 'Sound off' : 'Sound on'); },
+  vol: (b, e) => { const pip = e?.target.closest?.('[data-pip]'); setVol(b.dataset.vol, pip ? +pip.dataset.pip : save[b.dataset.vol] % 5 + 1); },
+  ending: () => { audio.song('ending'); ui.ending(); },
 };
-document.querySelector('#menu').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b) { audio.wake(); audio.play('ok'); DO[b.dataset.do](b); } });
+document.querySelector('#menu').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b) { audio.wake(); audio.play('ok'); DO[b.dataset.do](b, e); } });
 document.querySelector('#menu').addEventListener('focusin', () => audio.play('ui'));
 document.querySelector('#pause').addEventListener('click', pause);
 document.addEventListener('visibilitychange', () => { audio.sleep(document.hidden); if (document.hidden) pause(); });
 
 function menuKeys() {
+  const vol = document.activeElement?.dataset?.vol;
+  if (vol) { const v = (input.take('right') ? 1 : 0) - (input.take('left') ? 1 : 0); if (v) { setVol(vol, save[vol] + v); return; } }
   const d = (input.take('right') || input.take('down') ? 1 : 0) - (input.take('left') || input.take('up') ? 1 : 0);
   const list = [...document.querySelectorAll('#menu button:not([disabled])')];
   if (d && list.length) list[(list.indexOf(document.activeElement) + d + list.length) % list.length].focus();
@@ -73,7 +86,7 @@ function finish() {
   const b = save.best[level], best = !b || world.time < b.time;
   save.best[level] = { time: best ? world.time : b.time, coins: Math.max(world.coins, b?.coins || 0), stars: world.stars.map((s, i) => s || !!b?.stars?.[i]) };
   save.unlocked = Math.max(save.unlocked, Math.min(level + 1, 4)); store();
-  state = 'clear'; ui.playing(false); ui.clear(world, best, world.lv.final);
+  state = 'clear'; ui.playing(false); ui.clear(world, best, world.lv.final, k => audio.play(k));
 }
 
 function tick(dt) {
@@ -93,8 +106,12 @@ function tick(dt) {
   for (const e of world.events) { if (state !== 'title') { audio.play(e.type); FX[e.type]?.(e); } }
   world.events.length = 0;
   if (state === 'play') {
-    const h = world.lv.hints[hint]; if (h && world.p.y >= h[0] * ROW && world.time > 2.6) { ui.toast(h[1]); hint++; }
-    if (world.p.state === 'over') { state = 'over'; ui.playing(false); ui.over(world); }
+    const h = world.lv.hints[hint]; if (h && world.p.y >= h[0] * ROW && world.time > 3.4) { ui.toast(h[1]); hint++; }
+    if (world.p.state === 'over') { state = 'over'; ui.playing(false); ui.over(world); audio.song('title'); }
+    audio.danger(document.body.classList.contains('danger'));
+    if (world.p.state === 'dead' && world.p.t > .85 && world.lives > 0 && view.irisTo) view.wipe(false, false);
+    if (world.p.state === 'won' && audio.cur?.id !== 'title' && !world.lv.final) audio.song('title');
+    if (world.p.state === 'won' && world.lv.final) audio.song('ending');
     if (world.p.state === 'won' && world.p.t > 2.6) finish();
   }
   if (world.p.state === 'won' && Math.random() < dt * 3.2) {
@@ -113,10 +130,10 @@ function frame(now) {
 const fit = () => view.resize(innerWidth, innerHeight, devicePixelRatio || 1);
 
 (async () => {
-  try { await Promise.all([view.load(), ui.icons(), document.fonts.load('16px Jersey'), document.fonts.load('16px JerseyBig')]); }
+  try { await Promise.all([view.load(), ui.icons(), document.fonts.load('16px Jersey'), document.fonts.load('16px JerseyBig'), document.fonts.load('16px Peso', '₱')]); }
   catch (e) { document.querySelector('#menu').innerHTML = '<div class="panel slim"><h2>Could not load</h2><p>The game files did not arrive. Check the connection and reload the page.</p></div>'; throw e; }
   addEventListener('resize', fit); fit();
   state = ''; DO.title();
-  window.bubu = { get world() { return world; }, get state() { return state; }, view, start, save, input };
+  window.bubu = { audio, get world() { return world; }, get state() { return state; }, view, start, save, input };
   requestAnimationFrame(frame);
 })();

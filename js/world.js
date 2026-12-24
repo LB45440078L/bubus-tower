@@ -29,7 +29,7 @@ export class World {
   emit(type, x = this.p.x, y = this.p.y, n) { this.events.push({ type, x, y, n }); }
 
   spawn() {
-    this.p = { x: this.check.x, y: this.check.y, vx: 0, vy: 0, face: 1, ground: null, coyote: 0, buffer: 0,
+    this.p = { x: mod(this.check.x, CIRC), y: this.check.y, vx: 0, vy: 0, face: 1, ground: null, coyote: 0, buffer: 0,
       atk: -1, atkHit: null, inv: 1.2, stun: 0, hurt: 0, landed: 9, idle: 0, state: 'play', t: 0, shield: false, hidden: false, walk: 0 };
   }
   resetActors() {
@@ -239,12 +239,13 @@ export class World {
       if (!p.ground) p.vy = Math.max(p.vy, 260);        // little bounce in mid-air
       if (f.kind === 'ball') { f.stun = 3; this.emit('dizzy', f.x, f.y + f.h + 18); continue; }
       f.hp--; f.stun = .45; f.kick = p.face * 120; this.emit('bonk', f.x, f.y + (f.h || 0) + 16);
-      if (f.hp <= 0) { f.dead = true; this.emit('poof', f.x, f.y + (f.h || 0) + 16); this.addCoins(f.homeHp * 2); }
+      if (f.hp <= 0) { f.dead = true; this.emit('poof', f.x, f.y + (f.h || 0) + 16); this.addCoins(f.homeHp * 2, f.x, f.y + (f.h || 0) + 30); }
     }
     if (p.atk > ATTACK_TIME) { p.atk = -1; p.thump = false; }
   }
 
-  addCoins(n) {
+  addCoins(n, x = this.p.x, y = this.p.y + 40) {
+    this.emit('pesos', x, y, n);
     const before = Math.floor(this.coins / COINS_PER_LIFE);
     this.coins += n;
     if (Math.floor(this.coins / COINS_PER_LIFE) > before) { this.lives = Math.min(MAX_LIVES, this.lives + 1); this.emit('life', this.p.x, this.p.y + 40); }
@@ -255,7 +256,7 @@ export class World {
     for (const i of lv.items) {
       if (i.got || Math.abs(wrapD(i.x, p.x)) > 24 || Math.abs(i.y - mid) > 34) continue;
       i.got = true; this.emit(i.kind, i.x, i.y);
-      if (i.kind === 'coin') this.addCoins(1);
+      if (i.kind === 'coin') this.addCoins(1, i.x, i.y + 12);
       if (i.kind === 'heart') this.lives = Math.min(MAX_LIVES, this.lives + 1);
       if (i.kind === 'star') this.stars[i.id] = true;
       if (i.kind === 'shield') p.shield = true;

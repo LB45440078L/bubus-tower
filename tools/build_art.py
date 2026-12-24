@@ -98,15 +98,50 @@ def bat(f):
     return s
 
 
+PESO = [".XXXXXX..", ".XX...XX.", "XXXXXXXXX", ".XX...XX.", "XXXXXXXXX", ".XXXXXX..", ".XX......", ".XX......", ".XX......"]
+
+
 def coin(f):
-    s = Spr(); rx = [9, 7, 4, 1, 4, 7][f]
-    s.ell(20, 20, rx, 9, (255, 205, 76)); s.shade(lambda x, y: (226, 146, 44) if x > 20 + rx * .55 else None)
-    s.outline((126, 62, 38))
+    """A Philippine peso, spinning."""
+    s = Spr(); rx = [11, 8, 4, 1, 4, 8][f]; gold, dark, lite = (255, 208, 84), (206, 124, 40), (255, 244, 188)
+    s.ell(20, 20, rx, 11, gold); s.shade(lambda x, y: (232, 158, 52) if x > 20 + rx * .62 or y > 28 else None)
+    s.outline((112, 54, 36))
     if rx > 5:
-        for dx, dy in [(-2, -3), (-3, -3), (2, -3), (1, -3)]: s.px([(20 + dx, 20 + dy)], (226, 146, 44))
-        for y, w in [(-2, 4), (-1, 4), (0, 3), (1, 2), (2, 1), (3, 0)]: s.rect(20 - w, 20 + y, w * 2 + 1 - (w > 2), 1, (226, 146, 44))
-    if rx > 2: s.px([(20 - rx + 2, 16), (20 - rx + 2, 17), (20 - rx + 3, 14)], (255, 246, 196))
+        s.d.ellipse([20 - rx + 1, 10, 20 + rx - 1, 30], outline=lite if f == 0 else (244, 186, 70))
+        for y, row in enumerate(PESO):
+            cols = range(9) if f == 0 else [0, 1, 3, 5, 7, 8]
+            for k, x in enumerate(cols):
+                if row[x] == "X": s.px([(16 + k if f == 0 else 17 + k, 16 + y)], dark)
+    elif rx > 2: s.rect(20, 14, 1, 12, dark)
+    if rx > 2: s.px([(20 - rx + 2, 15), (20 - rx + 2, 16), (20 - rx + 3, 14)], (255, 255, 240))
     return s
+
+
+DIGITS = {"+": ["...", ".X.", "XXX", ".X.", "..."], "1": [".X.", "XX.", ".X.", ".X.", "XXX"], "2": ["XX.", "..X", ".X.", "X..", "XXX"], "4": ["X.X", "X.X", "XXX", "..X", "..X"]}
+
+
+def gain(n):
+    """Little '+P n' that floats up from a coin."""
+    s = Spr(); c = (255, 230, 130); x = 5
+    def dig(ch, x):
+        for y, row in enumerate(DIGITS[ch]):
+            for k, v in enumerate(row):
+                if v == "X": s.rect(x + k * 2, 15 + y * 2, 2, 2, c)
+    dig("+", x)
+    for y, row in enumerate(PESO):
+        for k, v in enumerate(row):
+            if v == "X": s.px([(x + 9 + k, 15 + y)], c)
+    s.px([(x + 10, 24), (x + 11, 24)], c); dig(str(n), x + 21); s.outline((74, 32, 60)); return s
+
+
+def glow():
+    """Dithered halo for lanterns and doors."""
+    s = Spr(80, 80); a = np.zeros((80, 80, 4), np.uint8); B = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+    for y in range(80):
+        for x in range(80):
+            d = math.hypot(x - 39.5, y - 39.5) / 40
+            if (1 - d) * 1.05 > (B[y % 4][x % 4] + .5) / 16: a[y, x] = (255, 206, 120, 70)
+    s.im = Image.fromarray(a); return s
 
 
 HEART = ["..XXX...XXX..", ".XXXXX.XXXXX.", "XXXXXXXXXXXXX", "XXXXXXXXXXXXX", "XXXXXXXXXXXXX", ".XXXXXXXXXXX.",
@@ -193,6 +228,7 @@ def sprites():
         "heart": [heart((255, 92, 124)), heart((255, 92, 124), -1)],
         "star": [star(f) for f in range(4)], "bubble": [bubble()], "snow": [snow()],
         "lantern": [lantern(f) for f in range(3)], "spring": [spring(f) for f in range(3)],
+        "gain": [gain(1), gain(2), gain(4)],
         "ui": [heart((88, 74, 136), 0, False), star(0, (88, 74, 136))],
     }
     sheet = Image.new("RGBA", (C * 8, C * len(rows) + 80)); meta = {}
@@ -202,6 +238,7 @@ def sprites():
     y = C * len(rows)
     sheet.paste(bubble(True).im, (0, y)); meta["shield"] = [0, y, 80, 80, 1]
     sheet.paste(balloon().im, (80, y)); meta["balloon"] = [80, y, 40, 80, 1]
+    sheet.paste(glow().im, (120, y)); meta["glow"] = [120, y, 80, 80, 1]
     sheet.save(OUT / "sprites.png", optimize=True); (OUT / "sprites.json").write_text(json.dumps(meta))
 
 

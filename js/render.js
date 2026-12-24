@@ -86,6 +86,12 @@ void main(){ float z=${(R_PATH + CAM_D).toFixed(1)}-vP.z, b=bayer(gl_FragCoord.x
   if(uIce>0.) c=mix(c,mix(vec3(.62,.86,.98),vec3(.95,1.,1.),step(.8,hash(floor(vP.xz/13.)))),.75*uIce*step(b,uIce));
   gl_FragColor=vec4(c,r<900.?.88:1.); }`;
 
+const IRIS_F = `
+uniform vec2 uC; uniform float uR,uHeart; ${BAYER}
+bool inside(vec2 p){ if(uHeart<.5) return length(p)<1.; p=vec2(abs(p.x),p.y+.1)*1.15; float q=dot(p,p)-1.; return q*q*q-p.x*p.x*p.y*p.y*p.y<0.; }
+void main(){ vec2 p=(floor(gl_FragCoord.xy/2.)*2.+1.-uC)/max(uR,1.);
+  if(inside(p)) discard; gl_FragColor=vec4(inside(p*(1.-6./max(uR,7.)))?vec3(1.,.61,.76):vec3(.055,.045,.15),1.); }`;
+
 const PART_V = `attribute vec4 aCol; attribute vec2 aInfo; varying vec4 vC; varying float vK;
 void main(){ vC=aCol; vK=aInfo.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_PointSize=aInfo.x; }`;
 const PART_F = `varying vec4 vC; varying float vK;
@@ -155,7 +161,7 @@ export class Renderer {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.gl.outputColorSpace = THREE.LinearSRGBColorSpace;      // colours pass through untouched
     this.gl.autoClear = false;
-    this.cam = new THREE.PerspectiveCamera(40, 1, 60, 9000);
+    this.cam = new THREE.PerspectiveCamera(40, 1, 16, 9000);
     this.scene = new THREE.Scene();
     this.tower = new THREE.Group(); this.scene.add(this.tower);
     this.u = { uTime: { value: 0 }, uShadow: { value: hex('#4a4280') }, uLamp: { value: new THREE.Vector3() }, uFlick: { value: 1 }, uSky: { value: [0, 0, 0, 0].map(() => new THREE.Color()) } };
@@ -168,8 +174,13 @@ export class Renderer {
 
     this.waterMat = new THREE.ShaderMaterial({ transparent: true, vertexShader: 'varying vec3 vP; void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: WATER_F,
       uniforms: { uTime: this.u.uTime, uSky: this.u.uSky, uRot: { value: 0 }, uIce: { value: 0 }, uMoonX: { value: 0 }, uSurge: { value: 0 } } });
-    this.water = new THREE.Mesh(new THREE.PlaneGeometry(16000, 8600).rotateX(-Math.PI / 2).translate(0, 0, -3700), this.waterMat);
+    this.water = new THREE.Mesh(new THREE.PlaneGeometry(16000, 9000).rotateX(-Math.PI / 2).translate(0, 0, -3700), this.waterMat);
     this.water.renderOrder = 5; this.scene.add(this.water);
+
+    // heart or circle wipe between scenes, drawn last
+    this.irisMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: IRIS_F, uniforms: { uC: { value: new THREE.Vector2() }, uR: { value: 0 }, uHeart: { value: 1 } } });
+    this.irisScene = new THREE.Scene(); const im = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.irisMat); im.frustumCulled = false; this.irisScene.add(im);
+    this.iris = 0; this.irisTo = 1; this.floats = []; this.squash = 0; this.dust = 0;
 
     const N = this.N = 420, g = new THREE.BufferGeometry();
     this.parts = Array.from({ length: N }, () => ({ life: 0 })); this.nextPart = 0;
@@ -245,12 +256,17 @@ export class Renderer {
     }
     if (i !== 2) for (const p of lv.plats) if (p.kind === 'stone' && p.len < 24 && rnd() < .5) { const x = p.x + (rnd() - .5) * (p.w - 50), y = p.y - 78; if (busy.every(o => Math.abs(wrapD(o[0], x)) > o[2] || Math.abs(o[1] - y) > o[3])) d.decal(x, y, 7, 0, R_WALL + 1.5); }
     add(d.build(), dec);
-    this.used = 0; this.camX = w.p.x; this.camY = w.p.y; this.off = 0; this.raise = 0; this.total = w.p.x; this.lastX = w.p.x; this.sink = 0;
+    this.floats.length = 0; this.squash = 0; this.used = 0; this.camX = w.p.x; this.camY = w.p.y; this.off = 0; this.raise = 0; this.total = w.p.x; this.lastX = w.p.x; this.sink = 0;
     for (const p of this.parts) p.life = 0;
   }
 
+  wipe(open, heart) { this.irisTo = open ? 1 : 0; if (open) this.iris = 0; this.irisMat.uniforms.uHeart.value = heart ? 1 : 0; }
+  /** Put the camera on Bubu at once (used while the wipe is closed). */
+  snap() { this.off = 0; this.lastX = this.w.p.x; this.camX = this.w.p.x; this.camY = this.w.p.y; }
+  float(frame, x, y) { this.floats.push({ frame, x, y, t: 0 }); }
+
   // --- sprites -------------------------------------------------------------
-  sprite(tex, rect, x, y, { flip = false, flash = 0, flashCol = 0xff3355, dim = 1, ghost = false, near = 30, z = 0, r = R_PATH, k = 1, cx = rect[2] / 2, cy = rect[3] } = {}) {
+  sprite(tex, rect, x, y, { flip = false, flash = 0, flashCol = 0xff3355, dim = 1, ghost = false, near = 30, z = 0, r = R_PATH, kx = 1, ky = 1, cx = rect[2] / 2, cy = rect[3] } = {}) {
     const d = wrapD(x, this.camX), a = d / R_PATH;
     if (Math.cos(a) < -.35 || Math.abs(y - this.camY) > this.H) return;
     let m = this.pool[this.used];
@@ -263,8 +279,8 @@ export class Renderer {
     this.used++; m.visible = true;
     const u = m.material.uniforms; u.map.value = tex; u.uRect.value.set(...rect.slice(0, 4)); u.uSize.value.set(tex.image.width, tex.image.height);
     u.uFlip.value = flip ? 1 : 0; u.uFlash.value = flash; u.uFlashCol.value.setHex(flashCol, THREE.LinearSRGBColorSpace); u.uNear.value = near; u.uDim.value = dim; u.uGhost.value = ghost ? 1 : 0;
-    m.scale.set(rect[2] * k, rect[3] * k, 1); if (flip) cx = rect[2] - cx;
-    m.position.set(Math.round(Math.sin(a) * r) - cx * k, Math.round(y) + cy * k, Math.cos(a) * r + z); m.renderOrder = 1 + z * .01;
+    m.scale.set(rect[2] * kx, rect[3] * ky, 1); if (flip) cx = rect[2] - cx;
+    m.position.set(Math.round(Math.sin(a) * r) - Math.round(cx * kx), Math.round(y) + Math.round(cy * ky), Math.cos(a) * r + z); m.renderOrder = 1 + z * .01;
   }
   icon(name, frame, x, y, o) { const [rx, ry, w, h, n] = this.sm[name]; this.sprite(this.tex.spr, [rx + (Math.floor(frame) % n) * w, ry, w, h], x, y, o); }
   char(tex, anim, frame, x, y, o) {
@@ -348,6 +364,11 @@ export class Renderer {
     // sprites
     for (let i = 0; i < this.used; i++) this.pool[i].visible = false; this.used = 0;
     if (!float) {
+      const halo = (x, y, s = 1) => this.icon('glow', 0, x, y, { r: R_WALL + 6, near: 0, cy: 40, kx: s, ky: s });
+      const pulse = 1 + (Math.floor(t * 5) % 2) * .05;
+      for (const c of lv.checks) if (c.lit) halo(c.x, c.y + 26, 1.1 * pulse);
+      halo(lv.goal.x, lv.goal.y + 32, (won ? 2.1 : 1.6) * pulse);
+      for (const i of lv.items) if (i.kind === 'star' && !i.got) this.icon('glow', 0, i.x, i.y - 2, { r: R_PATH - 4, near: 0, cy: 40, kx: .8 * pulse, ky: .8 * pulse });
       for (const i of lv.items) if (!i.got) {
         const bob = Math.sin(t * 3 + i.x * .05) * 3;
         this.icon(i.kind, i.kind === 'coin' ? t * 9 + i.x * .03 : t * 6, i.x, i.y - 20 + bob);
@@ -363,7 +384,9 @@ export class Renderer {
     if (!p.hidden) {
       const [an, fr] = this.bubuPose(p, t), red = p.hurt > 0 && Math.floor(p.hurt * 14) % 3 !== 0 ? 1 : 0;
       const depth = p.state === 'door' ? p.walk : 0, hop = won && !float ? Math.abs(Math.sin(p.t * 4.5)) * 16 : 0;
-      this.char(this.tex.bubu, an, fr, p.x, py + hop, { flip: p.face < 0, flash: red, dim: 1 - depth * .55, ghost: !p.hurt && p.inv > 0 && p.state === 'play' && w.time > 1.5 && Math.floor(p.inv * 12) % 2 === 1, r: R_PATH + (R_WALL + 6 - R_PATH) * depth, z: 2, near: 34 * (1 - depth) });
+      this.squash *= Math.exp(-dt * 13); const q = Math.abs(this.squash) < .02 ? 0 : this.squash;
+      this.dust -= dt; if (p.ground && p.state === 'play' && Math.abs(p.vx) > 130 && this.dust < 0) { this.dust = .11; this.part(p.x - p.face * 9, p.y + 2, { vx: -p.face * 22, vy: 16, g: 30, life: .34, size: 3, col: [1, .96, 1] }); }
+      this.char(this.tex.bubu, an, fr, p.x, py + hop, { kx: 1 + q, ky: 1 - q, flip: p.face < 0, flash: red, dim: 1 - depth * .55, ghost: !p.hurt && p.inv > 0 && p.state === 'play' && w.time > 1.5 && Math.floor(p.inv * 12) % 2 === 1, r: R_PATH + (R_WALL + 6 - R_PATH) * depth, z: 2, near: 34 * (1 - depth) });
       if (p.shield) this.icon('shield', 0, p.x, p.y - 10, { z: 4, cy: 80 });
       if (float) this.icon('balloon', 0, p.x + 17 * p.face, py + 34 + hop, { z: 1, cy: 80 });
     }
@@ -372,12 +395,21 @@ export class Renderer {
       this.char(this.tex.bear, won ? 'jump' : 'idle', won ? p.t * 10 % 9 : t * 7 % 10, bx, lv.goal.y + hop, { flip: wrapD(p.x, bx) < 0 });
       if (Math.random() < dt * (won ? 7 : 1)) this.part(bx + (won ? 30 : 6), lv.goal.y + 60, { vy: 34, vx: (Math.random() - .5) * 26, life: 1.6, size: 7, heart: 1, col: [1, .42, .58] });
     }
+    for (const f of this.floats) { f.t += dt; this.icon('gain', f.frame, f.x, f.y + 26 * (1 - (1 - Math.min(1, f.t / .5)) ** 2), { z: 6, near: 60, ghost: f.t > .62 }); }
+    this.floats = this.floats.filter(f => f.t < .85);
+    if (w.waterOn && !w.frozen && this.camY - w.water < 330 && Math.random() < dt * 9) this.part(this.camX + (Math.random() - .5) * 400, w.water + 1, { r: R_WALL + 6 + Math.random() * 60, vy: 10 + Math.random() * 16, life: .7, size: 3, col: [.85, .96, 1] });
     this.ambient(dt); this.stepParts(dt);
 
     this.water.position.y = Math.round(w.water * 2) / 2;
     const W = this.waterMat.uniforms; W.uRot.value = this.tower.rotation.y; W.uIce.value += ((w.frozen > 0 ? 1 : 0) - W.uIce.value) * Math.min(1, dt * 4);
     const S = this.skyMat.uniforms; S.uX.value = this.total; S.uY.value = this.camY;
     this.gl.clear(); this.gl.render(this.sky, this.cam); this.gl.render(this.scene, this.cam);
+    this.iris += Math.sign(this.irisTo - this.iris) * Math.min(Math.abs(this.irisTo - this.iris), dt * (this.irisTo ? 1.5 : 3));
+    if (this.iris < 1) {
+      const u = this.irisMat.uniforms, k = this.iris * this.iris * (3 - 2 * this.iris);
+      u.uC.value.set(this.W / 2, this.H / 2 + EYE_ON_SCREEN - (eye - py) + 28); u.uR.value = k * Math.hypot(this.W, this.H) * (u.uHeart.value ? 1.05 : .8);
+      if (k <= 0) u.uR.value = .001; this.gl.render(this.irisScene, this.cam);
+    }
     this.feetY = (this.H / 2 - EYE_ON_SCREEN + (eye - py)) * this.cssScale;   // for DOM bubbles
   }
 }

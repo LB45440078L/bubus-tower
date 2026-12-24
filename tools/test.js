@@ -140,7 +140,7 @@ function replay(n, goal) {
 let ok = true;
 for (let i = 0; i < 5; i++) if (only === null || +only === i) { const r = await solve(i); ok &&= r.ok; out.push((r.ok ? 'OK   ' : 'FAIL ') + r.line, ...r.msgs.map(m => '       ' + m)); }
 document.getElementById('o').textContent = out.join('\n');
-if (only !== null && only !== 'rules') window.RESULT = { ok, text: out.join('\n') };
+if (only !== null && only !== 'rules' && only !== 'fuzz') window.RESULT = { ok, text: out.join('\n') };
 
 // ---------------------------------------------------------------- game rules
 function rules() {
@@ -173,4 +173,59 @@ if (only === null || only === 'rules') {
   const r = rules(), bad = r.filter(x => !x.ok);
   out.push(`${bad.length ? 'FAIL' : 'OK  '} rules: ${r.length - bad.length}/${r.length}`, ...bad.map(x => `       ${x.name} (${x.got})`));
   document.getElementById('o').textContent = out.join('\n'); window.RESULT = { ok: ok && !bad.length, text: out.join('\n') };
+}
+
+// ----------------------------------------------- floors, random play, songs
+import { SONGS, parseBar } from '../js/songs.js';
+import { TOWERS } from '../js/levels.js';
+import { CIRC as AROUND } from '../js/config.js';
+
+/** Bubu must stay a real place on the tower whatever he stands on. */
+const sane = w => [w.p.x, w.p.y, w.p.vx, w.p.vy, w.water].every(Number.isFinite) && w.p.x >= 0 && w.p.x <= AROUND;
+function floors(n) {
+  const bad = [], w = new World(n); w.lv.foes.length = 0; w.moveWater = () => {}; let stood = 0;
+  const all = [...w.lv.plats.map(o => [o, () => o.y]), ...w.lv.walls.map(o => [o, () => o.y + o.h])];
+  for (const [o, top] of all) for (const inp of [{ x: 0 }, { x: 1 }, { x: 0, jumpPressed: true, jump: true }, { x: -1, attackPressed: true }]) {
+    w.spawn(); w.p.x = ((o.x % AROUND) + AROUND) % AROUND; w.p.y = top() + 6; o.gone = 0; o.crumble = 0;
+    for (let i = 0; i < 12; i++) w.step({ x: 0 }); if (w.p.ground === o) stood++;
+    for (let i = 0; i < 60; i++) w.step(i ? { ...inp, jumpPressed: false, attackPressed: false } : inp);
+    w.events.length = 0; if (!sane(w)) { bad.push(`${o.kind} at row ${(top() / ROW).toFixed(0)}`); break; }
+  }
+  return { bad, stood, of: all.length * 4 };
+}
+/** Minutes of button mashing from random spots, with foes and sea. */
+function mash(n, minutes) {
+  let s = 99 + n; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, w = new World(n); let inp = { x: 0 }, ends = 0;
+  let cur = w;
+  for (let i = 0; i < minutes * 7200; i++) {
+    if (i % 14 === 0) inp = { x: [-1, 0, 1, 1][r() * 4 | 0], jump: r() < .6, jumpPressed: r() < .4, upPressed: r() < .15, downPressed: r() < .05, attackPressed: r() < .2 };
+    if (i % 900 === 0 && cur.p.state === 'play') { const all = [...cur.lv.plats, ...cur.lv.walls], o = all[r() * all.length | 0]; cur.p.ground = null; cur.p.x = ((o.x % AROUND) + AROUND) % AROUND; cur.p.y = o.y + (o.h || 0) + 20; cur.water = Math.min(cur.water, cur.p.y - 200); }
+    cur.step(inp); cur.events.length = 0; inp = { ...inp, jumpPressed: false, upPressed: false, downPressed: false, attackPressed: false };
+    if (!sane(cur)) return `position lost after ${(i / 120).toFixed(0)}s at row ${cur.p.y / ROW}, on ${cur.p.ground?.kind}`;
+    if (cur.p.state === 'over' || cur.p.state === 'won') { ends++; cur = new World(n); }
+  }
+  return ends;
+}
+function songs() {
+  const bad = [];
+  for (const [id, s] of Object.entries(SONGS)) {
+    if (s.arp.length !== s.bar || s.bass.length !== s.bar || Object.values(s.drums).some(d => d.length !== s.bar)) bad.push(`${id}: a pattern has the wrong length`);
+    for (const k of ['A', 'B']) s[k].forEach((t, i) => {
+      const b = parseBar(t); if (b.length !== s.bar) bad.push(`${id} ${k}${i + 1}: ${b.length} steps instead of ${s.bar}`);
+      for (const n of b.notes) if (n.len >= 4 || n.at === 0) for (const c of b.tones) {      // long notes may not rub a semitone above a chord note
+        if (((n.midi - c) % 12 + 12) % 12 === 1 && !b.tones.some(x => (n.midi - x) % 12 === 0)) bad.push(`${id} ${k}${i + 1}: ${t}`);
+      }
+    });
+  }
+  return bad;
+}
+if (only === null || only === 'fuzz') {
+  const lines = []; let good = true;
+  for (let i = 0; i < TOWERS.length; i++) {
+    const f = floors(i), m = mash(i, 12); if (f.bad.length || typeof m === 'string') good = false;
+    lines.push(`${f.bad.length || typeof m === 'string' ? 'FAIL' : 'OK  '} tower ${i + 1}: stood on ${f.stood}/${f.of} floor checks${f.bad.length ? ', broken: ' + f.bad.join(', ') : ''}; 12 min of random play ${typeof m === 'string' ? m : `fine (${m} endings)`}`);
+  }
+  const sb = songs(); if (sb.length) good = false; lines.push(`${sb.length ? 'FAIL' : 'OK  '} songs`, ...sb.map(x => '       ' + x));
+  out.push(...lines); document.getElementById('o').textContent = out.join('\n');
+  window.RESULT = { ok: good && (window.RESULT?.ok ?? true), text: out.join('\n') };
 }

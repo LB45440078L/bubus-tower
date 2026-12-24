@@ -28,17 +28,19 @@ Netlify, Cloudflare Pages and itch.io also work: upload the folder as it is.
 
 - **Texts, the final message, lives:** `js/config.js`
 - **Towers:** `js/levels.js`, written as a chain of jumps (`.p(gap, up, length, kind)`)
+- **Music:** `js/songs.js`, one song per tower written as chords and notes
 - **Art:** edit the PNGs in `assets/`, or the scripts that make them:
-  `tools/build_bubu.py` cuts the five Bubu strips into frames, `tools/build_art.py` draws the rest
-  (`pip install pillow numpy scipy`)
+  `tools/build_bubu.py` cuts the five Bubu strips into frames, `tools/build_art.py` draws the rest,
+  `tools/build_font.py` makes the peso sign (`pip install pillow numpy scipy fonttools`)
 
 After changing a tower, open <http://localhost:8000/tools/test.html>. It proves that every tower can be finished,
-that all stars and coins can be reached, plays the best route against the real sea, and checks the game rules.
+that all stars and coins can be reached, plays the best route against the real sea, stands Bubu on every
+surface, plays an hour of random button mashing, and checks the game rules and the songs.
 
 ## Code map
 
 `world.js` simulation (no graphics) · `render.js` three.js scene and shaders · `ui.js` menus and HUD ·
-`audio.js` synthesised music and sounds · `input.js` keyboard, touch, gamepad · `main.js` ties them together
+`audio.js` sound effects and volume · `music.js` the band · `songs.js` the scores · `input.js` keyboard, touch, gamepad · `main.js` ties them together
 
 ## Credits
 
