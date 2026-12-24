@@ -1,4 +1,4 @@
-import { PHYS, ROW, COIN_VALUES } from './config.js';
+import { PHYS, ROW, COIN_VALUES, LEVEL_PESOS, STAR_BONUS, MAX_LIVES } from './config.js';
 import { World } from './world.js';
 import { Renderer } from './render.js';
 import { Audio } from './audio.js';
@@ -6,13 +6,24 @@ import { Input } from './input.js';
 import { UI } from './ui.js';
 
 const KEY = 'bubus-tower-v1';
-const save = { unlocked: 0, best: {}, mute: false, music: 4, sfx: 4 };
-try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* private mode: just don't remember */ }
+// Progress lives in this browser only (localStorage). Whatever is read back is
+// checked, so a damaged or older save can never stop the game from starting.
+const int = (v, lo, hi, or) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : or);
+const three = a => [0, 1, 2].map(i => !!a?.[i]), ids = a => (Array.isArray(a) ? a.filter(Number.isInteger) : []);
+function readSave() {
+  let d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch { /* private mode or damaged: start fresh */ }
+  d = d && typeof d === 'object' ? d : {};
+  const s = { unlocked: int(d.unlocked, 0, 4, 0), best: {}, run: null, mute: !!d.mute, music: int(d.music, 0, 5, 4), sfx: int(d.sfx, 0, 5, 4) }, r = d.run;
+  for (let i = 0; i < 5; i++) { const b = d.best?.[i]; if (b && Number.isFinite(b.time)) s.best[i] = { time: b.time, pesos: int(b.pesos, 0, LEVEL_PESOS * STAR_BONUS, 0), stars: three(b.stars) }; }
+  if (r && Number.isInteger(r.level) && r.level >= 0 && r.level <= s.unlocked && r.lives > 0) s.run = { level: r.level, check: int(r.check, 0, 99, 0), lives: int(r.lives, 1, MAX_LIVES, 1), coins: int(r.coins, 0, LEVEL_PESOS, 0), stars: three(r.stars), time: Number.isFinite(r.time) ? r.time : 0, got: ids(r.got), paid: ids(r.paid), up: Number.isFinite(r.up) ? r.up : 0 };
+  return s;
+}
+const save = readSave();
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* same */ } };
 
 const audio = new Audio(save), ui = new UI(), input = new Input(() => audio.wake());
 const view = new Renderer(document.querySelector('#game'));
-let world, state = 'title', acc = 0, last = 0, level = 0, stop = 0, hint = 0;
+let world, state = 'title', acc = 0, last = 0, level = 0, stop = 0, hint = 0, record = false;
 
 const PINK = [1, .45, .6], GOLD = [1, .84, .4], WHITE = [1, 1, 1], MINT = [.55, .92, .75], SKY = [.7, .9, 1], LILAC = [.72, .58, .95];
 const FX = {
@@ -42,15 +53,20 @@ const FX = {
   win: e => view.burst(e.x, e.y + 40, 30, [PINK, GOLD, SKY], { speed: 200, life: 1.2, size: 4 }),
 };
 
-function start(i, mode = 'play') {
-  level = i; world = new World(i); view.setWorld(world); view.wipe(true, true); acc = 0; hint = 0; input.clear(); audio.song(mode === 'play' ? 't' + i : 'title'); audio.muffle(false); ui.last = {};
+/** Remember the climb in progress, so closing the page loses nothing before the last checkpoint. */
+const KEEP = new Set(['pesos', 'star', 'heart', 'shield', 'snow', 'check', 'hurt', 'ko', 'splash']);
+function keepRun() { const r = world.snapshot(); save.run = r.lives > 0 && (r.coins || r.check || r.stars.some(Boolean)) ? r : null; store(); }
+
+function start(i, mode = 'play', run = null) {
+  level = i; world = new World(i); if (run) world.restore(run); else if (mode === 'play' && save.run) { save.run = null; store(); }
+  view.setWorld(world); view.wipe(true, true); acc = 0; hint = 0; input.clear(); audio.song(mode === 'play' ? 't' + i : 'title'); audio.muffle(false); ui.last = {};
   state = mode; ui.playing(mode === 'play');
-  if (mode === 'play') { ui.hide(); ui.banner(i); }
+  if (mode === 'play') { ui.hide(); ui.banner(i); if (run?.check) hint = world.lv.hints.filter(h => h[0] * ROW <= world.p.y).length; }
 }
 /** Menus sit on top of a tower with Bubu strolling around it. */
 function idleScene() { if (state !== 'title') { start(Math.min(save.unlocked, 4), 'title'); world.waterWait = 1e9; } }
 
-function pause() { if (state === 'play' && world.p.state !== 'won') { state = 'pause'; ui.pause(save, world); ui.playing(false); audio.muffle(true); } }
+function pause() { if (state === 'play' && world.p.state !== 'won' && world.p.state !== 'over') { keepRun(); state = 'pause'; ui.pause(save, world); ui.playing(false); audio.muffle(true); } }
 function resume() { state = 'play'; audio.muffle(false); ui.hide(); ui.playing(true); input.clear(); }
 
 /** Apply and remember volumes, redraw the mixer if it is on screen, keep the focus. */
@@ -61,7 +77,7 @@ function mixed(focus) {
 function setVol(k, v) { save[k] = Math.max(0, Math.min(5, v)); save.mute = false; mixed(`[data-vol=${k}]`); }
 
 const DO = {
-  title: () => { idleScene(); ui.title(save); }, select: () => { idleScene(); ui.select(save); }, start: () => start(0), help: () => ui.help('title'), coins: () => ui.coins(),
+  title: () => { idleScene(); ui.title(save); }, select: () => { idleScene(); ui.select(save); }, start: () => start(0), carry: () => start(save.run.level, 'play', save.run), help: () => ui.help('title', input.touch), coins: () => ui.coins(),
   play: b => start(+b.dataset.i), next: () => start(level + 1), restart: () => start(level), resume,
   sound: () => ui.sound(save),
   mute: () => { save.mute = !save.mute; mixed('[data-do=mute]'); if (state === 'play') ui.toast(save.mute ? 'Sound off' : 'Sound on'); },
@@ -72,6 +88,7 @@ document.querySelector('#menu').addEventListener('click', e => { const b = e.tar
 document.querySelector('#menu').addEventListener('focusin', () => audio.play('ui'));
 document.querySelector('#pause').addEventListener('click', pause);
 document.addEventListener('visibilitychange', () => { audio.sleep(document.hidden); if (document.hidden) pause(); });
+addEventListener('pagehide', pause);
 
 function menuKeys() {
   const vol = document.activeElement?.dataset?.vol;
@@ -82,18 +99,22 @@ function menuKeys() {
   if (input.pad.jump && input.take('jump')) document.activeElement?.click?.();
 }
 
+/** The moment Bubu reaches the door: saved at once, shown after the party. */
+function won() {
+  const b = save.best[level]; record = !b || world.elapsed < b.time;
+  save.best[level] = { time: record ? world.elapsed : b.time, pesos: Math.max(world.pesos, b?.pesos || 0), stars: world.stars.map((s, i) => s || !!b?.stars?.[i]) };
+  save.unlocked = Math.max(save.unlocked, Math.min(level + 1, 4)); save.run = null; store();
+  audio.song(world.lv.final ? 'ending' : 'title');
+}
 function finish() {
-  const b = save.best[level], best = !b || world.time < b.time;
-  save.best[level] = { time: best ? world.time : b.time, pesos: Math.max(world.pesos, b?.pesos || 0), stars: world.stars.map((s, i) => s || !!b?.stars?.[i]) };
-  save.unlocked = Math.max(save.unlocked, Math.min(level + 1, 4)); store();
-  state = 'clear'; ui.playing(false); ui.clear(world, best, world.lv.final, k => audio.play(k));
+  state = 'clear'; ui.playing(false); ui.clear(world, record, world.lv.final, k => audio.play(k));
 }
 
 function tick(dt) {
   input.poll();
   if (input.take('mute')) DO.mute();
   if (state === 'play') { if (input.take('pause')) { input.clear(); return pause(); } } else {
-    if (state === 'pause' && input.take('pause')) return resume();
+    if (input.take('pause')) { if (state === 'pause') return resume(); document.querySelector('#menu .panel [data-do=title]')?.click(); }
     menuKeys(); input.clear();
   }
   if (state === 'pause') return;
@@ -104,14 +125,13 @@ function tick(dt) {
     world.step(state === 'play' ? input.step() : { x: state === 'title' ? .42 : 0 });
   }
   for (const e of world.events) { if (state !== 'title') { audio.play(e.type, e.n); FX[e.type]?.(e); } }
+  if (state === 'play' && world.events.length) { if (world.events.some(e => e.type === 'win')) won(); else if (world.p.state !== 'won' && world.events.some(e => KEEP.has(e.type))) keepRun(); }
   world.events.length = 0;
   if (state === 'play') {
-    const h = world.lv.hints[hint]; if (h && world.p.y >= h[0] * ROW && world.time > 3.4) { ui.toast(h[1]); hint++; }
+    const h = world.lv.hints[hint]; if (h && world.p.y >= h[0] * ROW && world.time > 3.4) { ui.toast(input.touch && h[2] || h[1]); hint++; }
     if (world.p.state === 'over') { state = 'over'; ui.playing(false); ui.over(world); audio.song('title'); }
     audio.danger(document.body.classList.contains('danger'));
     if (world.p.state === 'dead' && world.p.t > .85 && world.lives > 0 && view.irisTo) view.wipe(false, false);
-    if (world.p.state === 'won' && audio.cur?.id !== 'title' && !world.lv.final) audio.song('title');
-    if (world.p.state === 'won' && world.lv.final) audio.song('ending');
     if (world.p.state === 'won' && world.p.t > 2.6) finish();
   }
   if (world.p.state === 'won' && Math.random() < dt * 3.2) {
@@ -121,11 +141,11 @@ function tick(dt) {
 }
 
 function frame(now) {
+  requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - last) / 1000 || 0); last = now;
   tick(dt);
   view.draw(state === 'pause' ? 0 : dt, state === 'clear' ? 84 : 0);
   if (state === 'play') ui.hud(world, world.action(), view, input.touch);
-  requestAnimationFrame(frame);
 }
 const fit = () => view.resize(innerWidth, innerHeight, devicePixelRatio || 1);
 

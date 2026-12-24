@@ -6,6 +6,13 @@
 <title>Bubu's Tower</title>
 <meta name="description" content="A tiny panda climbs five rotating towers before the sea catches up.">
 <meta name="theme-color" content="#0d0f33">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Bubu's Tower">
+<meta property="og:description" content="A tiny panda climbs five rotating towers before the sea catches up.">
+<meta property="og:url" content="https://lb45440078l.github.io/bubus-tower/">
+<meta property="og:image" content="https://lb45440078l.github.io/bubus-tower/assets/cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <link rel="modulepreload" href="vendor/three.core.js">
@@ -28,6 +35,14 @@
   <div class="pad right"><button data-k="up" id="tup" aria-label="Use door or lift">▲</button><button data-k="attack" aria-label="Hammer">BONK</button><button data-k="jump" class="j" aria-label="Jump">JUMP</button></div>
 </div>
 <div id="menu" class="open bare"><p class="loading">Lighting the stars…</p></div>
+<noscript><p class="loading">This game needs JavaScript.</p></noscript>
+<script>
+// If the game cannot start at all, say so instead of loading for ever.
+addEventListener('error', function () {
+  var p = document.querySelector('.loading');
+  if (p) p.textContent = 'The game could not start. Please try an up-to-date Chrome, Edge, Firefox or Safari.';
+}, true);
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

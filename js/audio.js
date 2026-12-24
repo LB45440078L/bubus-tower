@@ -10,7 +10,7 @@ export class Audio {
   constructor(opt) { this.opt = opt; this.want = 'title'; this.streak = 0; this.lastCoin = 0; }
   /** Browsers only allow sound after a click or key press. */
   wake() {
-    if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => {}); return; }
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
     const c = this.ctx = new C({ latencyHint: 'interactive' });
     const glue = c.createDynamicsCompressor(); glue.threshold.value = -14; glue.ratio.value = 3.5; glue.attack.value = .006; glue.release.value = .18;
@@ -24,7 +24,7 @@ export class Audio {
     if (!this.ctx) return; const o = this.opt, t = this.ctx.currentTime, set = (g, v) => (now ? g.gain.setValueAtTime(v, t) : g.gain.setTargetAtTime(v, t, .03));
     set(this.master, o.mute ? 0 : 1); set(this.mus, (o.music / 5) ** 1.6 * 1.4); set(this.out, (o.sfx / 5) ** 1.6 * 1.7);
   }
-  sleep(on) { if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume(); }
+  sleep(on) { if (this.ctx) (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }
   /** Switch songs. The players are fetched first; the others follow quietly in the background. */
   async song(id) {
     this.want = id; if (!this.ctx || this.cur?.id === id && !this.cur.done) return;

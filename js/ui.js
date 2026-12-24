@@ -24,7 +24,7 @@ export class UI {
     this.set('coins', w.coins + (w.allStars ? ' x' : ''), () => { $('#coins').innerHTML = this.img('coin') + `<b>₱${w.coins}</b>` + (w.allStars ? `<em>x${STAR_BONUS}</em>` : ''); $('#next').style.width = w.coins / LEVEL_PESOS * 100 + '%'; if (w.coins) this.kick('#coins'); });
     this.set('low', w.lives === 1, () => $('#lives').classList.toggle('low', w.lives === 1));
     this.set('stars', w.stars.join(), old => { if (old !== undefined && w.stars.some(Boolean)) this.kick('#stars'); $('#stars').innerHTML = w.stars.map(s => this.img(s ? 'star' : 'nostar')).join(''); });
-    this.set('time', clock(w.time), () => { $('#time').textContent = clock(w.time); });
+    this.set('time', clock(w.elapsed), () => { $('#time').textContent = clock(w.elapsed); });
     const pc = y => Math.max(0, Math.min(1, (y + 90) / (w.height + 90))) * 100;
     $('#sea').style.height = pc(w.water) + '%'; $('#me').style.bottom = pc(w.p.y) + '%'; $('#flag').style.bottom = pc(w.check.y) + '%';
     const near = w.waterOn && w.p.y - w.water < 110 && w.p.state === 'play';
@@ -49,8 +49,9 @@ export class UI {
   playing(on) { document.body.classList.toggle('playing', on); }
 
   title(save) {
+    const again = save.unlocked || save.run;
     this.show(`<div class="title"><h1>${esc(TEXT.title)}</h1><p class="tag">${esc(TEXT.tagline)}</p>
-      <button class="btn big" data-do="${save.unlocked ? 'select' : 'start'}" data-first>${save.unlocked ? 'Continue' : 'Play'}</button>
+      <button class="btn big" data-do="${again ? 'select' : 'start'}" data-first>${again ? 'Continue' : 'Play'}</button>
       <div class="row"><button class="btn soft" data-do="help">How to play</button><button class="btn soft" data-do="coins">How coins work</button><button class="btn soft" data-do="sound">Sound</button></div></div>`, 'bare');
   }
   /** Two volume rows and the mute switch; shared by the sound and pause panels. */
@@ -60,16 +61,17 @@ export class UI {
   }
   sound(save) { this.show(`<div class="panel slim"><h2>Sound</h2>${this.mixer(save)}<button class="btn" data-do="title">Done</button></div>`); }
   select(save) {
-    const all = Object.values(save.best).reduce((s, b) => s + (b.pesos || 0), 0), max = LEVEL_PESOS * STAR_BONUS;
-    this.show(`<div class="panel wide"><h2>Choose a tower</h2><p class="purse">${this.img('coin')}<span>Bubu's savings: ₱${all} of ₱${max * TEXT.towers.length}</span></p><div class="cards">${TEXT.towers.map((t, i) => {
+    const all = Object.values(save.best).reduce((s, b) => s + (b.pesos || 0), 0), max = LEVEL_PESOS * STAR_BONUS, r = save.run;
+    this.show(`<div class="panel wide"><h2>Choose a tower</h2><p class="purse">${this.img('coin')}<span>Bubu's savings: ₱${all} of ₱${max * TEXT.towers.length}</span></p>${r ? `<button class="btn" data-do="carry" data-first>Carry on in ${esc(TEXT.towers[r.level].name)} (₱${r.coins}, ${Math.round(r.up * 100)}% up)</button>` : ''}<div class="cards">${TEXT.towers.map((t, i) => {
       const b = save.best[i], open = i <= save.unlocked;
       return `<button class="card t${i + 1}" data-do="play" data-i="${i}" ${open ? '' : 'disabled'} ${i === Math.min(save.unlocked, 4) ? 'data-first' : ''}><span class="mini"></span><b>${esc(t.name)}</b><small>${open ? esc(t.sub) : 'Locked'}</small>
         <span class="stars">${[0, 1, 2].map(s => this.img(b?.stars?.[s] ? 'star' : 'nostar')).join('')}</span><small>${b ? `₱${b.pesos || 0} of ₱${max}<br>${clock(b.time)}` : open ? 'Not climbed yet' : '&nbsp;'}</small></button>`;
     }).join('')}</div><button class="btn soft" data-do="title">Back</button></div>`);
   }
-  help(back) {
+  help(back, touch) {
+    const key = (k, t) => `<kbd>${touch ? t : k}</kbd>`;
     this.show(`<div class="panel"><h2>How to play</h2><p>Climb to the glowing door before the sea catches you.</p>
-      <dl class="keys"><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Move</dd><dt><kbd>Space</kbd></dt><dd>Jump. Hold it to jump higher</dd><dt><kbd>X</kbd></dt><dd>Swing the hammer</dd><dt><kbd>↑</kbd></dt><dd>Doors and lifts</dd><dt><kbd>Esc</kbd></dt><dd>Pause</dd></dl>
+      <dl class="keys"><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Move</dd><dt>${key('Space', 'JUMP')}</dt><dd>Jump. Hold it to jump higher</dd><dt>${key('X', 'BONK')}</dt><dd>Swing the hammer</dd><dt><kbd>↑</kbd></dt><dd>Doors and lifts</dd>${touch ? '' : '<dt><kbd>Esc</kbd></dt><dd>Pause</dd>'}</dl>
       <ul class="tips"><li>${this.img('heart')} Five lives. Every ₱${PESOS_PER_LIFE} buys another.</li><li>${this.img('star')} Three stars hide in every tower. Find all 3 to double your pesos.</li><li>${this.img('snow')} Snowflakes freeze the sea for a while.</li></ul>
       <button class="btn" data-do="${back}">Got it</button></div>`);
   }
@@ -82,14 +84,14 @@ export class UI {
       <button class="btn" data-do="title" data-first>Got it</button></div>`);
   }
   pause(save, w) {
-    this.show(`<div class="panel slim"><h2>Paused</h2><p class="stats"><span>${this.img('coin')}₱${w.coins}</span><span>${this.img('heart')}${w.lives}</span><span>${Math.round(Math.min(1, Math.max(0, w.p.y / w.height)) * 100)}% up</span></p><button class="btn" data-do="resume" data-first>Resume</button>${this.mixer(save)}<button class="btn soft" data-do="restart">Restart tower</button><button class="btn soft" data-do="select">Leave tower</button></div>`);
+    this.show(`<div class="panel slim"><h2>Paused</h2><p class="stats"><span>${this.img('coin')}₱${w.coins}</span><span>${this.img('heart')}${w.lives}</span><span>${Math.round(Math.min(1, Math.max(0, w.p.y / w.height)) * 100)}% up</span></p><button class="btn" data-do="resume" data-first>Resume</button>${this.mixer(save)}<button class="btn soft" data-do="restart">Restart tower</button><button class="btn soft" data-do="select">Leave tower</button><p class="hint">Saved. You can carry on later from your last checkpoint.</p></div>`);
   }
   over(w) {
     this.show(`<div class="panel slim"><h2>Splash!</h2><p>Bubu needs a towel and another try. You climbed ${Math.round(Math.min(1, Math.max(0, w.check.y / w.height)) * 100)}% of the tower.</p><button class="btn" data-do="restart" data-first>Try again</button><button class="btn soft" data-do="select">Choose a tower</button></div>`);
   }
   clear(w, best, last, beep) {
     this.show(`<div class="panel slim low"><h2>Tower cleared!</h2><div class="stars huge">${w.stars.map((s, i) => `<span class="slot">${this.img('nostar')}${s ? this.img('star', 'pop d' + i) : ''}</span>`).join('')}</div>
-      <p class="stats"><span>${this.img('coin')}<b id="tally">₱0</b><em id="twice" hidden>x${STAR_BONUS}</em></span><span>${this.img('heart')}${w.lives}</span><span>${clock(w.time)}${best ? ' best!' : ''}</span></p>
+      <p class="stats"><span>${this.img('coin')}<b id="tally">₱0</b><em id="twice" hidden>x${STAR_BONUS}</em></span><span>${this.img('heart')}${w.lives}</span><span>${clock(w.elapsed)}${best ? ' best!' : ''}</span></p>
       <p class="hint">${w.allStars ? 'All 3 stars: pesos doubled!' : `Find all 3 stars to double your pesos`}</p>
       <button class="btn" data-do="${last ? 'ending' : 'next'}" data-first>${last ? 'Continue' : 'Next tower'}</button><button class="btn soft" data-do="select">All towers</button></div>`, 'soft');
     // stars drop in one by one, then the pesos are counted

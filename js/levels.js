@@ -93,7 +93,7 @@ class Tower {
 
 const T1 = () => new Tower({
   water: 8, delay: 12, sky: ['#0d0f33', '#2b2566', '#6a4a9c', '#e08ab8'],
-  hints: [[0, 'Arrows / A D to move, Space to jump'], [4, 'X swings the hammer'],
+  hints: [[0, 'Arrows / A D to move, Space to jump', 'Arrows to move, JUMP to jump'], [4, 'X swings the hammer', 'BONK swings the hammer'],
     [10, 'Stand on the golden lift and press Up'], [22, 'Press Up to go through a door'], [40, 'Almost there!']],
 })
   .at(4, 2, 4).coin(3).p(1, 2, 3).coin(2).p(1, 2, 5).slime().coin(3, 3).p(1, 3, 3).coin(2)

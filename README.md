@@ -1,6 +1,8 @@
 # Bubu's Tower
 
 A small night-time platform game about a panda, five rotating towers and a rising sea.
+**Play it here: <https://lb45440078l.github.io/bubus-tower/>**
+
 Inspired by the 1987 classic *Nebulus* / *Tower Toppler*. Built with three.js, no build step.
 
 ## Play it on your computer
@@ -12,11 +14,16 @@ Double-click `play.bat` (needs Python), or run `python -m http.server 8000` here
 |---|---|---|---|
 | Move | arrows or A / D | stick or d-pad | left / right buttons |
 | Jump (hold for higher) | Space, Z or K | A | JUMP |
-| Hammer | X, J, Ctrl or Shift | X or B | BONK |
+| Hammer | X, J or F | X or B | BONK |
 | Doors and lifts | up / W / E (down lowers a lift) | up or Y | up button |
 | Pause, mute | Esc or P, M | Start | pause button |
 
-## Put it online with GitHub Pages
+## Saved progress
+
+Towers, stars, pesos, volumes and the climb in progress are kept in the browser (`localStorage`, key `bubus-tower-v1`).
+Nothing is sent anywhere. Another browser or device starts from zero, and clearing the site's data erases it.
+
+## Put your own copy online with GitHub Pages
 
 1. Create an empty repository on GitHub.
 2. `git remote add origin <its address>` then `git push -u origin main`.

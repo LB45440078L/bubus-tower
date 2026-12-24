@@ -164,6 +164,13 @@ function rules() {
   mk(0, (w, go, put) => { const f = foe(w, 'slime'); put(f.x - 200, f.y); w.p.shield = true; w.p.x = f.x; w.p.y = f.y; go(.1); check('bubble blocks a hit', w.lives === 5 && !w.p.shield); });
   mk(0, (w, go, put, log) => { w.coins = 99; w.addCoins(1); check('P100 gives a life', w.lives === 6); });
   for (let i = 0; i < 5; i++) mk(i, (w, go, put) => {
+    // leave at the last checkpoint and come back
+    w.check = w.lv.checks.at(-1); w.lives = 3; w.coins = 77; w.stars = [true, false, true]; w.elapsed = 42; w.lv.items[2].got = true; w.lv.foes[1].paid = true;
+    const r = JSON.parse(JSON.stringify(w.snapshot())), v = new World(i); v.restore(r); const same = JSON.stringify(v.snapshot()) === JSON.stringify(r);
+    for (let k = 0; k < 240; k++) v.step({ x: 0 });
+    check(`tower ${i + 1} climb is saved and restored`, same && v.lives === 3 && v.p.state === 'play' && v.p.ground && Math.abs(v.p.y - w.check.y) < 3 && v.water < v.p.y - 100, `${same} ${v.p.state} ${v.p.y} ${w.check.y}`);
+  });
+  for (let i = 0; i < 5; i++) mk(i, (w, go, put) => {
     // pick up everything and beat everyone, twice over: the tower must pay exactly P250, then P500
     const total = w.lv.items.reduce((s, i) => s + (i.value || 0), 0) + w.lv.foes.reduce((s, f) => s + f.worth, 0);
     const grab = kind => { for (const it of w.lv.items.filter(i => i.kind === kind)) { w.spawn(); w.p.x = ((it.x % CIRC) + CIRC) % CIRC; w.p.y = it.y - 26; w.touch(); } };

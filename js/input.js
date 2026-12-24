@@ -1,7 +1,7 @@
 // Keyboard, touch and gamepad, merged into one state object.
 const KEYS = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', KeyE: 'up', ArrowDown: 'down', KeyS: 'down',
-  Space: 'jump', KeyZ: 'jump', KeyK: 'jump', KeyX: 'attack', KeyJ: 'attack', ControlLeft: 'attack', ShiftLeft: 'attack',
+  Space: 'jump', KeyZ: 'jump', KeyK: 'jump', KeyX: 'attack', KeyJ: 'attack', KeyF: 'attack',
   Escape: 'pause', KeyP: 'pause', KeyM: 'mute',
 };
 export class Input {
@@ -9,7 +9,7 @@ export class Input {
     this.held = {}; this.edge = {}; this.pad = {}; this.touch = false;
     addEventListener('keydown', e => {
       const k = KEYS[e.code]; onAny();
-      if (!k) return;
+      if (!k || e.ctrlKey || e.metaKey || e.altKey) return;      // leave browser shortcuts alone
       const onButton = document.activeElement?.tagName === 'BUTTON';
       if (e.code.startsWith('Arrow') || (e.code === 'Space' && !onButton)) e.preventDefault();
       if (!e.repeat) { this.held[k] = true; this.edge[k] = true; }

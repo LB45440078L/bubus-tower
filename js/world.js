@@ -15,7 +15,7 @@ export class World {
     this.index = index;
     this.lv = TOWERS[index]();
     this.height = this.lv.goal.y;
-    this.time = 0; this.events = [];
+    this.time = 0; this.elapsed = 0; this.events = [];
     this.lives = lives; this.coins = 0; this.stars = [false, false, false];
     this.waterOn = false; this.water = -90; this.waterWait = this.lv.delay; this.frozen = 0;
     this.check = this.lv.checks[0];
@@ -30,6 +30,21 @@ export class World {
   /** What this climb pays at the exit. */
   get pesos() { return this.coins * (this.allStars ? STAR_BONUS : 1); }
   emit(type, x = this.p.x, y = this.p.y, n) { this.events.push({ type, x, y, n }); }
+
+  /** Everything needed to carry on later from the last checkpoint. */
+  snapshot() {
+    const at = (list, f) => list.flatMap((o, i) => (f(o) ? [i] : []));
+    return { level: this.index, check: this.lv.checks.indexOf(this.check), lives: this.lives, coins: this.coins, stars: [...this.stars], time: this.elapsed, got: at(this.lv.items, i => i.got), paid: at(this.lv.foes, f => f.paid), up: Math.max(0, Math.min(1, this.check.y / this.height)) };
+  }
+  restore(r) {
+    this.check = this.lv.checks[r.check] || this.lv.checks[0];
+    for (const c of this.lv.checks) if (!c.start && c.y <= this.check.y) c.lit = true;
+    this.lives = r.lives; this.coins = r.coins; this.stars = [...r.stars]; this.elapsed = r.time;
+    for (const i of r.got) if (this.lv.items[i]) this.lv.items[i].got = true;
+    for (const i of r.paid) if (this.lv.foes[i]) this.lv.foes[i].paid = true;
+    if (this.check !== this.lv.checks[0]) { this.waterOn = true; this.water = this.check.y - 170; this.waterWait = 4; }
+    this.spawn();
+  }
 
   spawn() {
     this.p = { x: mod(this.check.x, CIRC), y: this.check.y, vx: 0, vy: 0, face: 1, ground: null, coyote: 0, buffer: 0,
@@ -77,7 +92,7 @@ export class World {
   // --- main step -----------------------------------------------------------
   step(inp) {
     const dt = P.step, p = this.p;
-    this.time += dt;
+    this.time += dt; if (p.state !== 'won') this.elapsed += dt;     // the player's clock stops at the door
     this.moveActors(dt);
     if (p.state !== 'won') this.moveWater(dt);
     p.t += dt;
@@ -158,7 +173,7 @@ export class World {
       else jump = true;
     }
     if (inp.downPressed && p.ground?.kind === 'lift' && !p.ground.go && p.ground.y > p.ground.y0) { p.ground.go = -1; this.emit('lift'); }
-    if (inp.attackPressed && p.atk < 0 && !stunned) { p.atk = 0; p.atkHit = new Set(); this.emit('swing'); }
+    if (inp.attackPressed && p.atk < 0 && !stunned) { p.atk = 0; p.thump = false; p.atkHit = new Set(); this.emit('swing'); }
 
     // running
     const g = p.ground, ice = g?.kind === 'ice';
