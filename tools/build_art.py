@@ -226,6 +226,128 @@ def balloon():
     return s
 
 
+# --------------------------------------------------- the King and his court
+POO, POO_HI, POO_LO = (142, 86, 58), (190, 128, 84), (104, 58, 52)
+GOLD, GOLD_LO = (255, 212, 92), (214, 142, 52)
+
+
+def crown_on(s, cx, y, w=9):
+    """A little crown whose base sits on row y."""
+    s.poly([(cx - w, y), (cx - w - 1, y - 9), (cx - w // 2, y - 5), (cx, y - 12), (cx + w // 2, y - 5), (cx + w + 1, y - 9), (cx + w, y)], GOLD)
+    s.rect(cx - w, y - 2, w * 2 + 1, 3, GOLD_LO)
+
+
+def crown_gems(s, cx, y, w=9):
+    s.rect(cx - 1, y - 6, 3, 3, (240, 84, 128)); s.px([(cx - w + 2, y - 5), (cx + w - 2, y - 5)], (120, 214, 255)); s.px([(cx - w + 1, y - 1), (cx, y - 1), (cx + w - 1, y - 1)], (255, 244, 190))
+
+
+def king(f):
+    """0 grin, 1 grin (breath), 2 leap, 3 dizzy, 4 furious, 5 ouch, 6 shadow, 7 laugh."""
+    s = Spr(72, 72); b = 1 if f == 1 else 0; dark = f == 6
+    crown_on(s, 38, 17 + b)
+    s.poly([(27, 28 + b), (33, 18 + b), (43, 13 + b), (46, 17 + b), (44, 24 + b), (48, 30 + b)], POO)
+    s.ell(37, 30 + b, 14, 7, POO); s.ell(36, 42 + b, 22, 10, POO); s.ell(36, 58, 30, 11, POO)
+    # each fold: light on top, shade underneath
+    folds = [(37, 30 + b, 14, 7), (36, 42 + b, 22, 10), (36, 58, 30, 11)]
+    def tone(x, y):
+        if y < 18 + b and s.im.getpixel((x, y))[:3] in (GOLD, GOLD_LO): return None
+        for cx, cy, rx, ry in reversed(folds):
+            d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
+            if d <= 1.05: return POO_LO if (y - cy) / ry + (x - cx) / rx * .35 > .62 else POO_HI if (y - cy) / ry + (x - cx) / rx * .5 < -.72 else POO
+        return None
+    s.shade(tone)
+    if dark: s.shade(lambda x, y: (40, 24, 62))
+    s.outline((22, 12, 40) if dark else INK)
+    if dark:
+        for k in (-1, 1): s.poly([(36 + k * 4, 41), (36 + k * 13, 36), (36 + k * 13, 43), (36 + k * 6, 44)], (255, 96, 120))
+        s.d.line([(26, 53), (31, 57), (41, 57), (46, 53)], fill=(255, 96, 120), width=2); return s
+    crown_gems(s, 38, 17 + b)
+    W, y = (255, 255, 255), 40 + b
+    if f in (0, 1, 2, 4):
+        for k in (-1, 1):
+            s.ell(36 + k * 9, y, 6, 7, INK); s.ell(36 + k * 9, y, 5, 6, W); s.ell(37 + k * 8, y + (2 if f != 2 else -1), 2, 3, INK); s.px([(36 + k * 8, y + (0 if f != 2 else -3))], W)
+            if f != 2: s.poly([(36 + k * 3, y - 3), (36 + k * 16, y - 9), (36 + k * 16, y - 5), (36 + k * 4, y)], POO_LO if f != 4 else INK)
+    elif f == 3:
+        for k in (-1, 1):
+            s.ell(36 + k * 9, y, 6, 7, INK); s.ell(36 + k * 9, y, 5, 6, W); s.d.arc([33 + k * 9, y - 3, 39 + k * 9, y + 4], 20, 330, fill=INK); s.px([(36 + k * 9, y)], INK)
+    else:                                                       # > < eyes
+        for k in (-1, 1): s.d.line([(36 + k * 14, y - 4), (36 + k * 6, y), (36 + k * 14, y + 4)], fill=INK, width=2)
+    if f in (0, 1): s.d.chord([25, 47, 47, 61], 0, 180, fill=INK); s.rect(28, 55, 5, 2, W); s.rect(37, 55, 5, 2, W); s.ell(36, 59, 4, 1, (236, 92, 110))
+    elif f == 2: s.ell(36, 56, 5, 5, INK); s.ell(36, 58, 3, 2, (236, 92, 110))
+    elif f == 3: s.d.line([(26, 56), (30, 53), (34, 57), (38, 53), (42, 57), (46, 54)], fill=INK, width=2); s.rect(38, 57, 4, 5, (236, 92, 110))
+    elif f == 4: s.d.chord([25, 50, 47, 66], 180, 360, fill=INK); s.rect(28, 55, 16, 2, W)
+    elif f == 5: s.ell(36, 56, 7, 3, INK)
+    else: s.d.chord([23, 42, 49, 66], 0, 180, fill=INK); s.rect(27, 54, 18, 2, W); s.ell(36, 61, 6, 3, (236, 92, 110))
+    for k in (-1, 1): s.ell(36 + k * 20, 51, 3, 2, (236, 130, 120))
+    return s
+
+
+def pig(f):
+    """0-3 trot, 4 snorting, 5 sent flying."""
+    s = Spr(); P, D, L = (255, 170, 188), (232, 122, 150), (255, 206, 214); up = [0, 1, 0, 1][f] if f < 4 else 0; y = 27 - up
+    if f != 5:
+        for k, x in enumerate((10, 15, 23, 28)): s.rect(x, 32, 3, 6 - (2 if f < 4 and (k + f) % 2 else 0), D)
+    s.ell(19, y, 12, 9, P); s.ell(27, y - 3, 8, 8, P)
+    for k in (0, 7): s.poly([(21 + k, y - 9), (22 + k, y - 15), (27 + k, y - 9)], D)
+    s.shade(lambda x, yy: D if yy > y + 5 and yy < 32 else L if yy < y - 5 and 10 < x < 20 else None)
+    s.outline(); s.d.arc([3, y - 6, 9, y], 60, 340, fill=D)
+    s.ell(33, y - 1, 3, 4, D); s.px([(32, y - 1), (34, y - 1), (32, y), (34, y)], INK)
+    if f == 5:
+        s.d.line([(23, y - 7), (26, y - 4)], fill=INK); s.d.line([(26, y - 7), (23, y - 4)], fill=INK)
+        s.im = s.im.transpose(Image.FLIP_TOP_BOTTOM); s.d = ImageDraw.Draw(s.im); return s
+    s.rect(25, y - 5, 2, 4, INK); s.px([(25, y - 5)], (255, 255, 255)); s.ell(25, y + 2, 1, 1, (255, 120, 140))
+    if f == 4:
+        s.d.line([(22, y - 8), (28, y - 6)], fill=INK)
+        for q in (0, 3): s.px([(37, y - 3 + q), (38, y - 4 + q), (39, y - 4 + q)], (255, 255, 255))
+    return s
+
+
+def bomb():
+    s = Spr(); s.poly([(16, 17), (22, 10), (23, 17)], POO); s.ell(20, 19, 6, 4, POO); s.ell(20, 27, 10, 6, POO)
+    s.shade(lambda x, y: POO_LO if y > 28 or (y in (22, 23) and x > 18) else POO_HI if x < 16 and y < 27 else None); s.outline()
+    for k in (-1, 1): s.rect(20 + k * 4 - 1, 24, 2, 3, INK)
+    return s
+
+
+def wave(f):
+    """A curl of stink that runs along the floor."""
+    s = Spr(); c, l = (150, 206, 96), (214, 244, 150); h = [0, 2, 1][f]
+    s.poly([(8, 39), (12, 27 - h), (20, 17 - h), (29, 17 - h), (33, 23 - h), (30, 27 - h), (26, 23 - h), (22, 26), (24, 33), (32, 39)], c)
+    s.shade(lambda x, y: l if x + y < 41 - h else (96, 158, 88) if y > 34 else None); s.outline((48, 84, 62)); return s
+
+
+def love(f):
+    s = Spr(); z = 1 if f else 0
+    for y, r in enumerate(HEART):
+        for x, ch in enumerate(r):
+            if ch == "X": s.rect(7 + x * 2, 8 + y * 2 - z, 2, 2, (255, 120, 170) if x + y < 15 else (232, 70, 136))
+    s.outline((130, 30, 90)); s.rect(11, 12 - z, 4, 3, (255, 226, 240)); s.rect(11, 16 - z, 2, 2, (255, 226, 240)); return s
+
+
+def crown():
+    s = Spr(); crown_on(s, 20, 37, 8); s.outline(); crown_gems(s, 20, 37, 8); return s
+
+
+def marker(f):
+    s = Spr(); c = (255, 92, 120)
+    for i in range(0, 360, 45): s.d.arc([4 + f * 3, 15 + f, 36 - f * 3, 25 - f], i, i + 28, fill=c, width=2)
+    return s
+
+
+def cloudlet():
+    s = Spr(80, 40); c = (196, 214, 132)
+    for x, y, rx, ry in [(16, 22, 13, 8), (32, 18, 15, 10), (50, 18, 15, 10), (65, 22, 12, 8), (40, 25, 30, 8)]: s.ell(x, y, rx, ry, c)
+    s.shade(lambda x, y: (140, 168, 98) if y > 26 else (232, 242, 176) if y < 14 else None); s.outline((66, 84, 62)); return s
+
+
+def stink():
+    """Swirling shield, dithered so the King shows through."""
+    n = 96; s = Spr(n, n); yy, xx = np.mgrid[:n, :n]; d = np.hypot((xx - 47.5) / 46, (yy - 50) / 44); an = np.arctan2(yy - 50, xx - 47.5)
+    band = np.sin(an * 3 + d * 9) > .1; a = np.zeros((n, n, 4), np.uint8)
+    a[(d < 1) & (d > .72) & band] = (176, 224, 108, 255); a[(d < .98) & (d > .9)] = (120, 178, 92, 255); a[(d < .72) & (d > .5) & band & ((xx + yy) % 2 == 0)] = (176, 224, 108, 255)
+    s.im = Image.fromarray(a); return s
+
+
 def sprites():
     rows = {
         "slime": [slime(f, (120, 220, 172)) for f in range(4)],
@@ -236,9 +358,11 @@ def sprites():
         "star": [star(f) for f in range(4)], "bubble": [bubble()], "snow": [snow()],
         "lantern": [lantern(f) for f in range(3)], "spring": [spring(f) for f in range(3)],
         "gain": [gain(v) for v in COINS],
+        "pig": [pig(f) for f in range(6)], "bomb": [bomb()], "wave": [wave(f) for f in range(3)], "love": [love(f) for f in range(2)],
+        "crown": [crown()], "marker": [marker(f) for f in range(2)],
         "ui": [heart((88, 74, 136), 0, False), star(0, (88, 74, 136))],
     }
-    sheet = Image.new("RGBA", (C * 8, C * len(rows) + 80)); meta = {}
+    sheet = Image.new("RGBA", (72 * 8, C * len(rows) + 80 + 72)); meta = {}
     for r, (n, fr) in enumerate(rows.items()):
         for i, s in enumerate(fr): sheet.paste(s.im, (i * C, r * C))
         meta[n] = [0, r * C, C, C, len(fr)]
@@ -246,6 +370,10 @@ def sprites():
     sheet.paste(bubble(True).im, (0, y)); meta["shield"] = [0, y, 80, 80, 1]
     sheet.paste(balloon().im, (80, y)); meta["balloon"] = [80, y, 40, 80, 1]
     sheet.paste(glow().im, (120, y)); meta["glow"] = [120, y, 80, 80, 1]
+    sheet.paste(cloudlet().im, (200, y)); meta["cloudlet"] = [200, y, 80, 40, 1]
+    sheet.paste(stink().im, (280, y - 16)); meta["stink"] = [280, y - 16, 96, 96, 1]
+    for f in range(8): sheet.paste(king(f).im, (f * 72, y + 80))
+    meta["king"] = [0, y + 80, 72, 72, 8]
     sheet.save(OUT / "sprites.png", optimize=True); (OUT / "sprites.json").write_text(json.dumps(meta))
 
 

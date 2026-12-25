@@ -46,6 +46,12 @@ export class Audio {
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), b = c.createBiquadFilter(); s.buffer = this.noise; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = .8;
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0008, t + d); s.connect(b).connect(g).connect(to); s.start(t); s.stop(t + d);
   }
+  /** Air leaving a king: a wobbling reed with some breath in it. */
+  puff(t, d, v) {
+    const c = this.ctx, o = c.createOscillator(), w = c.createOscillator(), wg = c.createGain(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(120, t); o.frequency.linearRampToValueAtTime(d > 1 ? 210 : 80, t + d);
+    w.frequency.value = 23; wg.gain.value = 26; w.connect(wg).connect(o.frequency); f.type = 'lowpass'; f.frequency.value = 620; g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + d * .7); g.gain.linearRampToValueAtTime(0, t + d);
+    o.connect(f).connect(g).connect(this.out); for (const x of [o, w]) { x.start(t); x.stop(t + d); } this.hiss(t, d, v * .6, 500);
+  }
   arp(list, d, type = 'square', v = .12) { const t = this.ctx.currentTime; list.forEach((n, i) => this.tone(note(n), t + i * d, d * 2.4, type, v)); }
   play(k, n = 0) {
     if (!this.ctx || this.opt.mute || !this.opt.sfx) return; const t = this.ctx.currentTime;
@@ -85,6 +91,24 @@ export class Audio {
       case 'flood': this.tone(110, t, .8, 'triangle', .3, this.out, 170); return this.hiss(t, .8, .18, 420);
       case 'over': return this.arp(['E5', 'C5', 'A4', 'E4'], .2, 'triangle', .26);
       case 'win': return this.arp(['C5', 'E5', 'G5', 'C6', 'G5', 'C6', 'E6', 'G6'], .11, 'square', .11);
+      case 'blip': return this.tone([150, 330, 392, 587][n] * (1 + Math.random() * .06), t, .045, n ? 'triangle' : 'square', n ? .13 : .06);
+      case 'rumble': this.hiss(t, 1.1, .4, 130); return this.tone(52, t, 1.1, 'triangle', .4, this.out, 38);
+      case 'slam': this.hiss(t, .22, .4, 260); return this.tone(130, t, .26, 'triangle', .5, this.out, 42);
+      case 'ready': return this.tone(180, t, .28, 'triangle', .16, this.out, 110);
+      case 'leap': return this.tone(120, t, .4, 'triangle', .26, this.out, 460);
+      case 'oink': case 'snort': this.tone(310, t, .07, 'sawtooth', .07, this.out, 480); return this.tone(420, t + .09, .1, 'sawtooth', .07, this.out, 250);
+      case 'squeal': this.hiss(t, .06, .2, 900); return this.tone(620, t, .3, 'sawtooth', .09, this.out, 1500);
+      case 'bop': this.tone(300, t, .18, 'square', .13, this.out, 90); return this.hiss(t, .1, .24, 600);
+      case 'clang': this.tone(1320, t, .16, 'square', .05); return this.tone(1980, t, .22, 'sine', .12);
+      case 'lob': return this.tone(260, t, .3, 'sine', .16, this.out, 620);
+      case 'plop': this.hiss(t, .09, .22, 420); return this.tone(210, t, .12, 'sine', .28, this.out, 70);
+      case 'spin': return this.hiss(t, 1.2, .16, 700);
+      case 'gift': return this.arp(['E6', 'G6', 'C7'], .06, 'sine', .16);
+      case 'love': return this.arp(['C5', 'E5', 'G5', 'B5', 'E6'], .06, 'triangle', .24);
+      case 'lovehit': this.arp(['G5', 'C6', 'E6', 'G6', 'C7'], .05, 'triangle', .24); return this.hiss(t, .2, .3, 900);
+      case 'mad': this.tone(95, t, .7, 'sawtooth', .16, this.out, 62); return this.hiss(t, .6, .26, 240);
+      case 'puff': return this.puff(t, .12, .16);
+      case 'pfft': return this.puff(t, 2.6, .2);
       case 'ui': return this.tone(700, t, .05, 'square', .06);
       case 'ok': return this.arp(['E5', 'B5'], .05, 'square', .08);
     }

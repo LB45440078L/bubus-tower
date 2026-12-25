@@ -50,7 +50,7 @@ void main(){ vec2 p=floor(vUv*uRect.zw); if(uFlip>.5) p.x=uRect.z-1.-p.x; vec4 t
   gl_FragColor=vec4(mix(t.rgb,uFlashCol,uFlash*.62)*uDim,t.a); }`;
 
 const SKY_F = `
-uniform vec2 uRes; uniform float uTime,uX,uY,uHor; uniform vec3 uSky[4]; ${BAYER}
+uniform vec2 uRes; uniform float uTime,uX,uY,uHor,uGloom; uniform vec3 uSky[4]; ${BAYER}
 float n1(float x){ float i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(hash(vec2(i,3.)),hash(vec2(i+1.,3.)),f); }
 float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
 void main(){ vec2 p=floor(gl_FragCoord.xy); float h=(p.y-uHor)/(uRes.y-uHor), b=bayer(p);
@@ -60,6 +60,10 @@ void main(){ vec2 p=floor(gl_FragCoord.xy); float h=(p.y-uHor)/(uRes.y-uHor), b=
   for(int l=0;l<2;l++){ float s=l==0?23.:41.; vec2 q=p+floor(vec2(uX*(l==0?.12:.2),uY*(l==0?.06:.1))); vec2 id=floor(q/s); float r=hash(id+float(l)*7.);
     vec2 o=floor(vec2(hash(id+1.7),hash(id+5.1))*(s-6.))+3.; vec2 d=abs(q-id*s-o); float tw=sin(uTime*(1.+r*3.)+r*40.);
     if(r>.45 && h>.12){ if(d.x+d.y<1.) c=mix(c,vec3(1.,.95,.85),.55+.45*tw); else if(l==1 && r>.8 && tw>.2 && (d.x<1.||d.y<1.) && d.x+d.y<(tw>.75?3.:2.)) c=mix(c,vec3(1.,.9,.95),.6); } }
+  // now and then, a shooting star
+  { float T=uTime/8., i=floor(T), f=fract(T)*8.; if(f<.7){ vec2 a=vec2(uRes.x*(.35+.6*hash(vec2(i,2.))),uRes.y*(.99-.16*hash(vec2(i,8.)))), v=normalize(vec2(-1.,-.45)); vec2 q=p-a-v*f*330.; float l=dot(q,-v), o=abs(dot(q,vec2(v.y,-v.x)));
+    if(l>0. && l<46. && o<.8 && h>.2 && b<1.05-l/46.) c=mix(c,vec3(1.,.97,.9),.9); } }
+  c=mix(c,vec3(.07,.05,.14),uGloom*.7);
   // moon
   vec2 m=vec2(floor(uRes.x*.5-min(uRes.x*.33,250.)),uRes.y-74.), e=p-m; float d=length(e);
   c+=vec3(.5,.42,.55)*step(b,.85-d/86.)*.18+vec3(.5,.42,.55)*step(b,.9-d/56.)*.14;
@@ -169,7 +173,7 @@ export class Renderer {
 
     this.sky = new THREE.Scene();
     this.skyMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: SKY_F,
-      uniforms: { uTime: this.u.uTime, uSky: this.u.uSky, uRes: { value: new THREE.Vector2() }, uX: { value: 0 }, uY: { value: 0 }, uHor: { value: 0 } } });
+      uniforms: { uTime: this.u.uTime, uSky: this.u.uSky, uRes: { value: new THREE.Vector2() }, uX: { value: 0 }, uY: { value: 0 }, uHor: { value: 0 }, uGloom: { value: 0 } } });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.skyMat); q.frustumCulled = false; this.sky.add(q);
 
     this.waterMat = new THREE.ShaderMaterial({ transparent: true, vertexShader: 'varying vec3 vP; void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}', fragmentShader: WATER_F,
@@ -180,7 +184,7 @@ export class Renderer {
     // heart or circle wipe between scenes, drawn last
     this.irisMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: IRIS_F, uniforms: { uC: { value: new THREE.Vector2() }, uR: { value: 0 }, uHeart: { value: 1 } } });
     this.irisScene = new THREE.Scene(); const im = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.irisMat); im.frustumCulled = false; this.irisScene.add(im);
-    this.iris = 0; this.irisTo = 1; this.floats = []; this.squash = 0; this.dust = 0;
+    this.iris = 0; this.irisTo = 1; this.floats = []; this.squash = 0; this.dust = 0; this.cast = []; this.crown = false; this.gloom = 0;
 
     const N = this.N = 420, g = new THREE.BufferGeometry();
     this.parts = Array.from({ length: N }, () => ({ life: 0 })); this.nextPart = 0;
@@ -219,7 +223,7 @@ export class Renderer {
 
   /** Builds the meshes of one tower. */
   setWorld(w) {
-    this.w = w; const lv = w.lv, i = w.index;
+    this.w = w; const lv = w.lv, i = Math.min(w.index, 4); this.cast = []; this.gloom = 0; if (lv.bear === undefined) lv.bear = w.index === 4;
     this.tower.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.tower.clear();
     lv.sky.forEach((c, k) => this.u.uSky.value[k].copy(hex(c)));
     this.u.uShadow.value.copy(hex(lv.sky[1]).lerp(hex(lv.sky[2]), .55));
@@ -242,8 +246,8 @@ export class Renderer {
     add(b.build(), plat);
 
     for (const o of lv.doors) d.decal(o.x, o.y, o.id % 3);
-    this.goalMesh = add((() => { const e = new Bender(); e.decal(lv.goal.x, lv.goal.y, 3); return e.build(); })(), dec);
-    this.goalOpen = add((() => { const e = new Bender(); e.decal(lv.goal.x, lv.goal.y, 4, 1, R_WALL + 2); return e.build(); })(), dec);
+    if (!lv.arena) this.goalMesh = add((() => { const e = new Bender(); e.decal(lv.goal.x, lv.goal.y, 3); return e.build(); })(), dec);
+    if (lv.arena) this.goalMesh = this.goalOpen = new THREE.Group(); else this.goalOpen = add((() => { const e = new Bender(); e.decal(lv.goal.x, lv.goal.y, 4, 1, R_WALL + 2); return e.build(); })(), dec);
     // windows and vines wherever there is room
     let s = 1234 + i * 77; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
     const busy = [...lv.doors, lv.goal].map(o => [o.x, o.y, 58, 78]);
@@ -256,6 +260,7 @@ export class Renderer {
     }
     if (i !== 2) for (const p of lv.plats) if (p.kind === 'stone' && p.len < 24 && rnd() < .5) { const x = p.x + (rnd() - .5) * (p.w - 50), y = p.y - 78; if (busy.every(o => Math.abs(wrapD(o[0], x)) > o[2] || Math.abs(o[1] - y) > o[3])) d.decal(x, y, 7, 0, R_WALL + 1.5); }
     add(d.build(), dec);
+    for (const m of this.pool) m.visible = false;      // nothing may stay behind from the last place
     this.floats.length = 0; this.squash = 0; this.used = 0; this.camX = w.p.x; this.camY = w.p.y; this.off = 0; this.raise = 0; this.total = w.p.x; this.lastX = w.p.x; this.sink = 0;
     for (const p of this.parts) p.life = 0;
   }
@@ -286,6 +291,45 @@ export class Renderer {
   char(tex, anim, frame, x, y, o) {
     const { cell: [w, h], anchor: [ax, ay], anims } = this.bm, a = anims[anim];
     this.sprite(tex, [Math.min(Math.floor(frame), a.count - 1) * w, a.row * h, w, h], x, y, { cx: ax, cy: ay, ...o });
+  }
+  /** The crown, wherever Bubu's head is in this frame. */
+  hat(an, fr, x, y, flip, kx, ky, o) {
+    const { anchor: [ax, ay], anims } = this.bm, a = anims[an], [hx, hy] = a.head[Math.min(Math.floor(fr), a.count - 1)];
+    this.icon('crown', 0, x + (hx - ax) * (flip ? -1 : 1) * kx, y + (ay - hy) * ky - 2, { z: 3, cy: 38, flip, ...o });
+  }
+  king(frame, x, y, o = {}) { const [rx, ry, w, h] = this.sm.king; this.sprite(this.tex.spr, [rx + frame * w, ry, w, h], x, y, { cx: 36, cy: 70, near: 44, z: 1, ...o }); }
+  /** Someone in a story scene. */
+  act(a, t) {
+    const y = a.y + (a.bob ? Math.sin(t * 5) * 4 : 0);
+    if (a.who === 'king') return this.king(a.frame || 0, a.x, y, { flip: a.face < 0 });
+    if (a.who === 'crown') return this.icon('crown', 0, a.x, y, { z: 4, cy: 38, near: 60 });
+    const bubu = a.who === 'bubu', n = this.bm.anims[a.anim].count, fr = t * a.fps % n; this.char(bubu ? this.tex.bubu : this.tex.bear, a.anim, fr, a.x, y, { flip: a.face < 0, z: 2, near: 34 });
+    if (bubu && this.crown) this.hat(a.anim, fr, a.x, y, a.face < 0, 1, 1, { near: 36 });
+  }
+  /** The boss, his piggies and everything they throw. */
+  court(b, t, dt) {
+    const { st, squash: q } = b; let kx = (1 + q) * b.scale, ky = (1 - q * .8) * b.scale, f = Math.floor(t * 3) % 2, flip = b.face < 0, x = b.x, y = b.y;
+    if (st === 'crouch') { const k = Math.min(1, b.t * 4); kx *= 1 + .16 * k; ky *= 1 - .22 * k; f = 4; }
+    if (st === 'air' || st === 'drop') { f = 2; kx *= .93; ky *= 1.09; }
+    if (st === 'fall') f = 5; if (st === 'dizzy') { f = 3; x += Math.sin(t * 4) * 3; } if (st === 'mad' || st === 'rev') { f = 4; x += Math.sin(t * 60) * 1.6; } if (st === 'greet') f = 7;
+    if (st === 'spin') { const c = Math.cos(b.t * 17); kx *= Math.max(.25, Math.abs(c)); flip = c < 0; f = 7; } if (st === 'beaten') { f = b.t < 1.4 ? 5 : 2; x += b.t < 1.4 ? Math.sin(t * 70) * 3 : 0; }
+    if (this.w.p.state === 'dead' || this.w.p.state === 'over') f = 7;
+    if (b.hit > 0 && st !== 'mad') f = 5;
+    if (st !== 'gone') {
+      if (st === 'air') this.icon('marker', t * 8, b.from + b.by, 1, { cy: 22, kx: 1.7, near: 20 });
+      if (st === 'throne' || st === 'rise') this.icon('cloudlet', 0, b.x, b.y - 14 + Math.sin(t * 3), { cy: 30, near: 46, z: 2 });
+      this.king(f, x, y, { kx, ky, flip, flash: b.hit > .12 ? .9 : 0, flashCol: 0xffffff });
+      if (b.shielded) this.icon('stink', 0, b.x, b.y - 14, { cy: 96, z: 3, near: 60, flip: Math.floor(t * 8) % 2 > 0, ghost: Math.floor(t * 12) % 2 > 0, kx: 1 + Math.sin(t * 7) * .04 });
+      if (st === 'dizzy') for (let k = 0; k < 4; k++) { const a = t * 5 + k * 1.57; if (Math.random() < .4) this.part(b.x + Math.cos(a) * 24, b.y + 66 + Math.sin(a) * 4, { life: .12, size: 4, col: [1, .9, .4] }); }
+      if ((st === 'spin' || st === 'beaten') && Math.random() < dt * 30) this.part(b.x + (Math.random() - .5) * 40, b.y + 8 + Math.random() * 20, { vx: (Math.random() - .5) * 60, vy: 20, life: .6, size: 5, col: [.62, .8, .4] });
+      if (Math.random() < dt * 3) this.part(b.x + (Math.random() - .5) * 44, b.y + 40, { vy: 26, life: 1, size: 3, col: [.6, .78, .4] });
+    }
+    for (const o of b.waves) if (o.t < 2.2 || Math.floor(t * 20) % 2) this.icon('wave', t * 12, o.x, 0, { flip: o.dir < 0, cy: 39, near: 40 });
+    for (const g of b.pigs) this.icon('pig', g.st === 'snort' ? 4 : t * (g.st === 'dash' ? 22 : 9) % 4, g.x + (g.st === 'snort' ? Math.sin(t * 60) : 0), g.y - 1, { flip: g.dir < 0, cy: 38, near: 42 });
+    for (const o of b.bombs) { this.icon('marker', t * 8, o.tx, o.ty + 1, { cy: 22, near: 20 }); this.icon('bomb', 0, o.x, o.y - 14, { near: 50 }); }
+    for (const s of b.shots) { this.icon(s.kind, s.kind === 'pig' ? 5 : 0, s.x, s.y - 16, { near: 60, flip: Math.floor(t * 14) % 2 > 0 }); if (Math.random() < .5) this.part(s.x, s.y + 6, { life: .3, size: 4, col: [1, .9, .7] }); }
+    const u = b.dudu; this.char(this.tex.bear, u.throw < .6 ? 'jump' : 'idle', u.throw < .6 ? 4 : t * 7 % 10, u.x, u.y, { r: R_WALL + 12, flip: u.face < 0, near: 20 }); this.icon('balloon', 0, u.x - 17 * u.face, u.y + 34, { r: R_WALL + 12, cy: 80, near: 19 });
+    for (const g of b.gifts) if (g.t < 9.5 || Math.floor(t * 12) % 2) { if (g.kind === 'love') this.icon('glow', 0, g.x, g.y + 8, { cy: 40, kx: .7, ky: .7, near: 20 }); this.icon(g.kind, t * 4, g.x, g.y - 12, { near: 50 }); }
   }
   bubuPose(p, t) {
     if (p.state === 'won') { const q = p.t % .7 / .7; return ['jump', p.t > 2.2 && !this.w.lv.final ? 4 : Math.floor(q * 9)]; }
@@ -367,7 +411,7 @@ export class Renderer {
       const halo = (x, y, s = 1) => this.icon('glow', 0, x, y, { r: R_WALL + 6, near: 0, cy: 40, kx: s, ky: s });
       const pulse = 1 + (Math.floor(t * 5) % 2) * .05;
       for (const c of lv.checks) if (c.lit) halo(c.x, c.y + 26, 1.1 * pulse);
-      halo(lv.goal.x, lv.goal.y + 32, (won ? 2.1 : 1.6) * pulse);
+      if (!lv.arena) halo(lv.goal.x, lv.goal.y + 32, (won ? 2.1 : 1.6) * pulse);
       for (const i of lv.items) if (i.kind === 'star' && !i.got) this.icon('glow', 0, i.x, i.y - 2, { r: R_PATH - 4, near: 0, cy: 40, kx: .8 * pulse, ky: .8 * pulse });
       for (const i of lv.items) if (!i.got) {
         const bob = Math.sin(t * 3 + i.x * .05) * 3;
@@ -386,11 +430,15 @@ export class Renderer {
       const depth = p.state === 'door' ? p.walk : 0, hop = won && !float ? Math.abs(Math.sin(p.t * 4.5)) * 16 : 0;
       this.squash *= Math.exp(-dt * 13); const q = Math.abs(this.squash) < .02 ? 0 : this.squash;
       this.dust -= dt; if (p.ground && p.state === 'play' && Math.abs(p.vx) > 130 && this.dust < 0) { this.dust = .11; this.part(p.x - p.face * 9, p.y + 2, { vx: -p.face * 22, vy: 16, g: 30, life: .34, size: 3, col: [1, .96, 1] }); }
-      this.char(this.tex.bubu, an, fr, p.x, py + hop, { kx: 1 + q, ky: 1 - q, flip: p.face < 0, flash: red, dim: 1 - depth * .55, ghost: !p.hurt && p.inv > 0 && p.state === 'play' && w.time > 1.5 && Math.floor(p.inv * 12) % 2 === 1, r: R_PATH + (R_WALL + 6 - R_PATH) * depth, z: 2, near: 34 * (1 - depth) });
+      this.char(this.tex.bubu, an, fr, p.x, py + hop, { kx: 1 + q, ky: 1 - q, flip: p.face < 0, flash: red, dim: 1 - depth * .55, ...(p.love && !red ? { flash: .3 + .15 * Math.sin(t * 9), flashCol: 0xff7ab8 } : {}), ghost: !p.hurt && p.inv > 0 && p.state === 'play' && w.time > 1.5 && Math.floor(p.inv * 12) % 2 === 1, r: R_PATH + (R_WALL + 6 - R_PATH) * depth, z: 2, near: 34 * (1 - depth) });
+      if (this.crown) this.hat(an, fr, p.x, py + hop, p.face < 0, 1 + q, 1 - q, { dim: 1 - depth * .55, r: R_PATH + (R_WALL + 6 - R_PATH) * depth, near: 36 * (1 - depth) });
+      if (p.love && Math.random() < dt * 9) this.part(p.x + (Math.random() - .5) * 30, p.y + 20 + Math.random() * 30, { vy: 26, life: .8, size: 7, heart: 1, col: [1, .5, .72] });
       if (p.shield) this.icon('shield', 0, p.x, p.y - 10, { z: 4, cy: 80 });
       if (float) this.icon('balloon', 0, p.x + 17 * p.face, py + 34 + hop, { z: 1, cy: 80 });
     }
-    if (lv.final) {
+    if (w.boss && !w.boss.off) this.court(w.boss, t, dt);
+    for (const a of this.cast) if (!a.off) this.act(a, t);
+    if (lv.bear) {
       const bx = lv.goal.x - 62, hop = won ? Math.abs(Math.sin(p.t * 4.5 + 1.2)) * 16 : 0;
       this.char(this.tex.bear, won ? 'jump' : 'idle', won ? p.t * 10 % 9 : t * 7 % 10, bx, lv.goal.y + hop, { flip: wrapD(p.x, bx) < 0 });
       if (Math.random() < dt * (won ? 7 : 1)) this.part(bx + (won ? 30 : 6), lv.goal.y + 60, { vy: 34, vx: (Math.random() - .5) * 26, life: 1.6, size: 7, heart: 1, col: [1, .42, .58] });
@@ -402,7 +450,7 @@ export class Renderer {
 
     this.water.position.y = Math.round(w.water * 2) / 2;
     const W = this.waterMat.uniforms; W.uRot.value = this.tower.rotation.y; W.uIce.value += ((w.frozen > 0 ? 1 : 0) - W.uIce.value) * Math.min(1, dt * 4);
-    const S = this.skyMat.uniforms; S.uX.value = this.total; S.uY.value = this.camY;
+    const S = this.skyMat.uniforms; S.uX.value = this.total; S.uY.value = this.camY; S.uGloom.value += (this.gloom - S.uGloom.value) * Math.min(1, dt * 3);
     this.gl.clear(); this.gl.render(this.sky, this.cam); this.gl.render(this.scene, this.cam);
     this.iris += Math.sign(this.irisTo - this.iris) * Math.min(Math.abs(this.irisTo - this.iris), dt * (this.irisTo ? 1.5 : 3));
     if (this.iris < 1) {

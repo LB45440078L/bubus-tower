@@ -1,9 +1,10 @@
 // The whole game simulation. No drawing and no sound in here: it only fills
 // `events`, which main.js turns into particles and noises.
 import { CIRC, PHYS as P, LIVES, MAX_LIVES, PESOS_PER_LIFE, STAR_BONUS } from './config.js';
-import { TOWERS, mod } from './levels.js';
+import { TOWERS, mod, wrapD } from './levels.js';
+import { Boss } from './boss.js';
+export { wrapD };
 
-export const wrapD = (a, b) => mod(a - b + CIRC / 2, CIRC) - CIRC / 2;   // signed a-b around the tower
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, t, d) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
 const ease = t => t * t * (3 - 2 * t);
@@ -11,7 +12,9 @@ const ease = t => t * t * (3 - 2 * t);
 export const ATTACK_TIME = 0.44, HIT_FROM = 0.13, HIT_TO = 0.3;
 
 export class World {
-  constructor(index, lives = LIVES) {
+  /** opt: gentle (slower sea, calmer boss), phase (where a boss fight starts) */
+  constructor(index, lives = LIVES, { gentle = false, phase = 1 } = {}) {
+    this.gentle = gentle;
     this.index = index;
     this.lv = TOWERS[index]();
     this.height = this.lv.goal.y;
@@ -25,6 +28,7 @@ export class World {
     this.resetActors();
     this.p = { h: 0 };
     this.spawn();
+    if (this.lv.arena) this.boss = new Boss(this, phase);
   }
   get allStars() { return this.stars.every(Boolean); }
   /** What this climb pays at the exit. */
@@ -48,7 +52,7 @@ export class World {
 
   spawn() {
     this.p = { x: mod(this.check.x, CIRC), y: this.check.y, vx: 0, vy: 0, face: 1, ground: null, coyote: 0, buffer: 0,
-      atk: -1, atkHit: null, inv: 1.2, stun: 0, hurt: 0, landed: 9, idle: 0, state: 'play', t: 0, shield: false, hidden: false, walk: 0 };
+      atk: -1, atkHit: null, inv: 1.2, stun: 0, hurt: 0, landed: 9, idle: 0, state: 'play', t: 0, shield: false, love: false, hidden: false, walk: 0 };
   }
   resetActors() {
     for (const p of this.lv.plats) {
@@ -89,12 +93,27 @@ export class World {
     this.emit(how, p.x, p.y + 20);
   }
 
+  // --- smooth motion -------------------------------------------------------
+  // Physics runs at a fixed 120 steps a second. For drawing, everything that
+  // moves is placed between its last two steps, then put back.
+  movers() { const b = this.boss; return [this.p, ...this.lv.foes, ...this.lv.plats.filter(o => o.kind === 'cloud' || o.kind === 'lift'), ...(b ? [b, b.dudu, ...b.pigs, ...b.waves, ...b.bombs, ...b.shots, ...b.gifts] : [])]; }
+  blend(k) {
+    this.kept = [];
+    for (const o of this.movers()) {
+      if (o.px === undefined) continue;
+      const dx = wrapD(o.x, o.px), dy = o.y - o.py; if (Math.abs(dx) > 12 || Math.abs(dy) > 12) continue;    // a jump cut, not a move
+      this.kept.push([o, o.x, o.y, o.h]); o.x -= dx * (1 - k); o.y -= dy * (1 - k); if (o.ph !== undefined) o.h -= (o.h - o.ph) * (1 - k);
+    }
+  }
+  unblend() { for (const [o, x, y, h] of this.kept) { o.x = x; o.y = y; if (o.ph !== undefined) o.h = h; } }
+
   // --- main step -----------------------------------------------------------
   step(inp) {
     const dt = P.step, p = this.p;
+    for (const o of this.movers()) { o.px = o.x; o.py = o.y; if (o.h !== undefined && o !== p) o.ph = o.h; }
     this.time += dt; if (p.state !== 'won') this.elapsed += dt;     // the player's clock stops at the door
     this.moveActors(dt);
-    if (p.state !== 'won') this.moveWater(dt);
+    if (p.state !== 'won') { if (this.boss) this.boss.step(dt); else this.moveWater(dt); }
     p.t += dt;
     for (const k of ['inv', 'stun', 'hurt']) p[k] = Math.max(0, p[k] - dt);
     p.landed += dt;
@@ -148,13 +167,13 @@ export class World {
   moveWater(dt) {
     if (this.frozen > 0) { this.frozen -= dt; return; }
     if (this.waterWait > 0) {
-      this.waterWait -= dt;
+      this.waterWait -= dt * (this.gentle ? .6 : 1);
       if (this.waterWait <= 0 && !this.waterOn) { this.waterOn = true; this.emit('flood'); }
       return;
     }
     const gap = this.p.y - this.water;            // it hurries when Bubu is far ahead
     const boost = clamp(1 + (gap - 300) / 70, 1, 5);
-    this.water = Math.min(this.water + this.lv.water * boost * dt, this.height - 60);
+    this.water = Math.min(this.water + this.lv.water * (this.gentle ? .6 : 1) * boost * dt, this.height - 60);
   }
 
   stepPlay(inp, dt) {
@@ -249,6 +268,7 @@ export class World {
   stepAttack(dt) {
     const p = this.p; p.atk += dt;
     if (p.atk > HIT_FROM && !p.thump) { p.thump = true; if (p.ground) this.emit('thump', p.x + p.face * 34, p.y); }
+    if (this.boss && p.atk > HIT_FROM && p.atk < HIT_TO) this.boss.swing(p);
     if (p.atk > HIT_FROM && p.atk < HIT_TO) for (const f of this.lv.foes) {
       if (f.dead || p.atkHit.has(f)) continue;
       const d = wrapD(f.x, p.x) * p.face, y = f.y + (f.h || 0) - p.y;

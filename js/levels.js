@@ -2,10 +2,11 @@
 // platform before it, so jumps stay possible by construction.
 //   p(gap, up, len, kind)  next platform: gap/len in columns, up in rows
 //   A normal jump clears 3 rows with gap 1, or 2 rows with gap 2.
-import { COLS, CELL, ROW, LEVEL_PESOS, FOE_PESOS } from './config.js';
+import { COLS, CELL, CIRC, ROW, LEVEL_PESOS, FOE_PESOS } from './config.js';
 
 const LIFT = 1.5;                // lift width in columns, wide enough to stop on
 const mod = (a, n) => ((a % n) + n) % n;
+export const wrapD = (a, b) => mod(a - b + CIRC / 2, CIRC) - CIRC / 2;   // signed a-b around the tower
 
 class Tower {
   constructor(opt) {
@@ -170,5 +171,12 @@ const T5 = () => new Tower({
   .side(t => t.turn().p(-2, 3, 2).star(0, 1.3)).p(1, 2, 3).item('snow').lift(9).p(0, 0, 4).coin(4)
   .p(1, 3, 3, 'ice').coin(2).p(1, 2, 2, 'crumble').coin(1).p(1, 2, 6).exit();
 
-export const TOWERS = [T1, T2, T3, T4, T5];
+// The roof garden where King Poopington waits: one round floor and four ledges.
+const ARENA = () => {
+  const t = new Tower({ water: 0, arena: true, final: true, sky: ['#0a0a22', '#2a1746', '#5b3560', '#c2b45e'] });
+  for (const c of [5, 11, 17, 23]) t.add(c, 3, 2, 'stone');
+  t.goal = { x: 0, y: 11 * ROW }; t.rows = 11; return t;
+};
+export const BOSS_LEVEL = 5;
+export const TOWERS = [T1, T2, T3, T4, T5, ARENA];
 export { mod };

@@ -31,8 +31,8 @@ export class Input {
   poll() {
     const g = [...(navigator.getGamepads?.() || [])].find(Boolean); this.axis = 0; if (!g) return;
     const ax = g.axes[0] || 0, b = i => !!g.buttons[i]?.pressed;
-    const now = { left: b(14) || ax < -.4, right: b(15) || ax > .4, up: b(12) || b(3), down: b(13) || (g.axes[1] || 0) > .6, jump: b(0), attack: b(2) || b(1), pause: b(9) };
-    for (const k in now) { if (now[k] && !this.pad[k]) { this.edge[k] = true; this.held[k] = true; } if (!now[k] && this.pad[k]) this.held[k] = false; }
+    const now = { left: b(14) || ax < -.4, right: b(15) || ax > .4, up: b(12) || b(3), down: b(13) || (g.axes[1] || 0) > .6, jump: b(0), attack: b(2) || b(1), pause: b(9), on: true };
+    for (const k in now) if (k !== 'on') { if (now[k] && !this.pad[k]) { this.edge[k] = true; this.held[k] = true; } if (!now[k] && this.pad[k]) this.held[k] = false; }
     this.pad = now;
   }
   take(k) { const v = this.edge[k]; this.edge[k] = false; return !!v; }

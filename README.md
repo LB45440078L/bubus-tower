@@ -20,7 +20,7 @@ Double-click `play.bat` (needs Python), or run `python -m http.server 8000` here
 
 ## Saved progress
 
-Towers, stars, pesos, volumes and the climb in progress are kept in the browser (`localStorage`, key `bubus-tower-v1`).
+Towers, stars, pesos, volumes and the climb in progress, the boss crown are kept in the browser (`localStorage`, key `bubus-tower-v1`).
 Nothing is sent anywhere. Another browser or device starts from zero, and clearing the site's data erases it.
 
 ## Put your own copy online with GitHub Pages
@@ -33,7 +33,9 @@ Netlify, Cloudflare Pages and itch.io also work: upload the folder as it is.
 
 ## Make it yours
 
-- **Texts, the final message, lives:** `js/config.js`
+- **Texts, the final message, Dudu's notes, lives:** `js/config.js`
+- **The story:** the dialogue is `STORY` in `js/config.js`, what the actors do is `js/story.js`
+- **The boss:** `js/boss.js` (rounds, speeds, piggies), `BOSS_PESOS` in `js/config.js`
 - **Towers:** `js/levels.js`, written as a chain of jumps (`.p(gap, up, length, kind)`)
 - **Pesos:** `js/config.js` (`LEVEL_PESOS`, `STAR_BONUS`, enemy rewards). Coin values are dealt out so each tower holds exactly that much
 - **Music:** `js/songs.js`, one song per tower written as chords and notes, plus who plays what
@@ -43,11 +45,11 @@ Netlify, Cloudflare Pages and itch.io also work: upload the folder as it is.
 
 After changing a tower, open <http://localhost:8000/tools/test.html>. It proves that every tower can be finished,
 that all stars and coins can be reached, plays the best route against the real sea, stands Bubu on every
-surface, plays an hour of random button mashing, and checks the game rules and the songs.
+surface, plays an hour of random button mashing, lets a bot beat the boss, and checks the game rules and the songs.
 
 ## Code map
 
-`world.js` simulation (no graphics) · `render.js` three.js scene and shaders · `ui.js` menus and HUD ·
+`world.js` simulation (no graphics) · `boss.js` King Poopington · `story.js` story scenes · `render.js` three.js scene and shaders · `ui.js` menus and HUD ·
 `audio.js` sound effects and volume · `music.js` the band · `songs.js` the scores · `input.js` keyboard, touch, gamepad · `main.js` ties them together
 
 ## Credits

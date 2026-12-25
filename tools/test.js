@@ -140,7 +140,7 @@ function replay(n, goal) {
 let ok = true;
 for (let i = 0; i < 5; i++) if (only === null || +only === i) { const r = await solve(i); ok &&= r.ok; out.push((r.ok ? 'OK   ' : 'FAIL ') + r.line, ...r.msgs.map(m => '       ' + m)); }
 document.getElementById('o').textContent = out.join('\n');
-if (only !== null && only !== 'rules' && only !== 'fuzz') window.RESULT = { ok, text: out.join('\n') };
+if (only !== null && only !== 'rules' && only !== 'fuzz' && only !== 'boss') window.RESULT = { ok, text: out.join('\n') };
 
 // ---------------------------------------------------------------- game rules
 function rules() {
@@ -183,6 +183,39 @@ function rules() {
   const w = new World(0); for (let i = 0; i < 120 * 11; i++) w.step({ x: 0 }); const a = w.water; for (let i = 0; i < 1200; i++) w.step({ x: 0 }); check('sea waits, then rises', a === -90 && w.water > -30, w.water);
   w.p.y = 0; w.frozen = 5; const f0 = w.water; for (let i = 0; i < 120; i++) w.step({ x: 0 }); check('snowflake freezes the sea', w.water === f0);
   return res;
+}
+/** A simple player for the boss: dodges what is close, hits what is open. */
+function fight(seed, { gentle = false, phase = 1, careful = true, max = 300 } = {}) {
+  const w = new World(5, 9, { gentle, phase }), b = w.boss, log = {}; b.seed = seed; let hits = 0, air = 0, wasIn = 9, lives = 9; const at = [];
+  for (let i = 0; i < max * 120; i++) {
+    const p = w.p, inp = { x: 0 }, d = wrapD(b.x, p.x), a = Math.abs(d), open = b.st === 'dizzy' && b.left > 0, danger = [];
+    for (const o of b.waves) { const e = wrapD(o.x, p.x); if (Math.sign(e) === -o.dir && Math.abs(e) < 52) danger.push('jump'); }
+    for (const g of b.pigs) { const e = wrapD(g.x, p.x); if (g.y < 30 && Math.abs(e) < 58) { inp.x = 0; p.face = Math.sign(e) || 1; inp.attackPressed = true; } }
+    for (const o of b.bombs) if (Math.abs(wrapD(o.tx, p.x)) < 34 && o.t > .3) inp.x = Math.sign(wrapD(p.x, o.tx)) || 1;
+    if (b.st === 'air') { const land = b.from + b.by, e = wrapD(p.x, land); if (Math.abs(e) < 80) inp.x = Math.sign(e) || 1; }
+    if (b.st === 'spin' && a < 95 && Math.sign(d) === -b.way) danger.push('jump');
+    const gift = b.gifts[0];
+    if (!inp.x && !danger.length) {
+      if (open || (p.love && b.st !== 'drop' && b.st !== 'mad' && b.y < 60 && a < 120)) { if (a > 62) inp.x = Math.sign(d); else { p.face = Math.sign(d) || 1; inp.attackPressed = true; } }
+      else if (gift && Math.abs(wrapD(gift.x, p.x)) > 8) inp.x = Math.sign(wrapD(gift.x, p.x));
+      else if (a < 100 && b.st !== 'dizzy' && b.st !== 'throne') inp.x = -Math.sign(d);
+    }
+    if (danger.length && careful && p.ground) { inp.jumpPressed = true; air = i; } inp.jump = i - air < 40;
+    w.step(inp); for (const e of w.events) log[e.type] = (log[e.type] || 0) + 1; w.events.length = 0;
+    if (w.lives < lives) hits++; if (w.lives < 5) w.lives = 9; lives = w.lives;
+    if (b.phase !== wasIn) { wasIn = b.phase; at.push(Math.round(i / 120)); }
+    if (![p.x, p.y, b.x, b.y, p.vx, p.vy].every(Number.isFinite)) return { lost: true };
+    if (p.state === 'won') return { time: i / 120, hits, at, log };
+  }
+  return { time: 0, hits, at, log, st: b.st, hp: b.hp };
+}
+if (only === null || only === 'boss') {
+  const show = [], bad = []; const runs = [1, 2, 3, 4, 5, 6].map(s => fight(s * 77)), calm = [11, 12, 13].map(s => fight(s, { gentle: true }));
+  for (const r of [...runs, ...calm]) { if (!r.time) bad.push('not beaten ' + JSON.stringify(r)); show.push(`${r.time.toFixed(0)}s, hit ${r.hits}x (rounds at ${r.at})`); }
+  for (const ph of [2, 3]) { const r = fight(5, { phase: ph }); if (!r.time) bad.push(`starting in round ${ph} fails ` + JSON.stringify(r)); }
+  { const w = new World(5); let over = false; for (let i = 0; i < 120 * 240 && !over; i++) { w.step({ x: 0 }); w.events.length = 0; over = w.p.state === 'over'; } if (!over) bad.push('standing still should lose'); }
+  { const w = new World(5); let r = 5; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647; let inp = { x: 0 }; for (let i = 0; i < 120 * 600; i++) { if (i % 14 === 0) inp = { x: [-1, 0, 1][rnd() * 3 | 0], jump: rnd() < .5, jumpPressed: rnd() < .4, upPressed: rnd() < .2, attackPressed: rnd() < .4 }; w.lives = 9; w.step(inp); w.events.length = 0; if (![w.p.x, w.p.y, w.boss.x, w.boss.y].every(Number.isFinite)) { bad.push('lost position'); break; } if (w.p.state === 'won') break; } }
+  out.push(`${bad.length ? 'FAIL' : 'OK  '} boss: ${show.join(' | ')}`, '       events ' + JSON.stringify(runs[0].log), ...bad.map(x => '       ' + x)); document.getElementById('o').textContent = out.join('\n'); window.RESULT = { ok: ok && !bad.length, text: out.join('\n') };
 }
 if (only === null || only === 'rules') {
   const r = rules(), bad = r.filter(x => !x.ok);

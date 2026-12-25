@@ -77,6 +77,13 @@ def shrink(f, ax, ay, s):
     return out
 
 
+def hat_spot(cell):
+    """Where a hat goes: middle of the white fur in the top rows of the head."""
+    fur = (cell[..., :3].min(2) > 210) & (cell[..., 3] > 0)
+    top = next(y for y in range(CELL_H) if fur[y].sum() >= 9)
+    return [int(round(np.nonzero(fur[top:top + 10])[1].mean())), int(top)]
+
+
 def main():
     rows, meta = [], {"cell": [CELL_W, CELL_H], "anchor": [AX, AY], "anims": {}}
     for r, (name, file, n, head, floor) in enumerate(SHEETS):
@@ -90,7 +97,7 @@ def main():
             ay = floor_y if floor else np.nonzero(f[..., 3] > 127)[0].max() + 1
             row[:, i * CELL_W:(i + 1) * CELL_W] = shrink(f, ax, ay, s)
         rows.append(row)
-        meta["anims"][name] = {"row": r, "count": n}
+        meta["anims"][name] = {"row": r, "count": n, "head": [hat_spot(row[:, i * CELL_W:(i + 1) * CELL_W]) for i in range(n)]}
     sheet = np.concatenate(rows)
     Image.fromarray(sheet).save(ROOT / "assets/bubu.png", optimize=True)
     bear = sheet.copy()          # white fur -> caramel, shading -> darker caramel
@@ -98,7 +105,7 @@ def main():
                  ((190, 170, 176), (150, 90, 58)), ((255, 178, 176), (255, 150, 130))]:
         bear[(sheet[..., :3] == a).all(2) & (sheet[..., 3] > 0), :3] = b
     Image.fromarray(bear).save(ROOT / "assets/bear.png", optimize=True)
-    (ROOT / "assets/bubu.json").write_text(json.dumps(meta, indent=1))
+    (ROOT / "assets/bubu.json").write_text(json.dumps(meta))
 
 
 if __name__ == "__main__":

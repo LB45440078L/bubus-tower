@@ -85,6 +85,14 @@ export const SONGS = {
       ['A', 8, 'oboe', 'guitar:pick harp:roll strings:pad bass:soft perc:shaker'],
       ['B', 8, 'violin', 'piano:ostinato harp:roll strings:pad bass:soft cello:guide perc:shaker']] },
 
+  // King Poopington: a tiptoeing, slightly pompous march
+  boss: { bpm: 126, key: 0, bar: 16,
+    A: ['Am | A4:2 C5:2 E5:2 C5:2 A4:2 G#4:2 A4:4', 'E7 | G#4:2 B4:2 D5:2 B4:2 E5:4 r:4', 'Am | A4:2 C5:2 E5:2 A5:2 G5:2 E5:2 C5:4', 'E7 | B4:2 D5:2 G#4:2 B4:2 E5:4 r:4',
+      'Dm | D5:2 F5:2 A5:2 F5:2 D5:2 C#5:2 D5:4', 'Am | C5:2 E5:2 A5:2 E5:2 C5:2 B4:2 C5:4', 'F | A4:2 C5:2 F5:4 E5:2 D#5:2 C5:4', 'E7 | D5:2 C5:2 B4:2 A4:2 G#4:4 r:4'],
+    B: ['F | C6:6 A5:2 F5:4 A5:4', 'G | B5:6 G5:2 D5:4 G5:4', 'Am | A5:4 C6:4 B5:2 A5:2 E5:4', 'Am | E5:12 r:4', 'Dm | F5:4 A5:4 D6:6 C6:2', 'Am | C6:4 A5:4 E5:8', 'E7 | G#5:4 B5:4 D6:4 B5:4', 'E7 | E5:4 G#5:4 B5:8'],
+    form: [['A', 2, '', 'pizz:off bass:soft perc:clock'], ['A', 8, 'clarinet', 'pizz:off bass:soft perc:clock'], ['A', 8, 'oboe', 'pizz:off guitar:pick bass:soft perc:clock clarinet:answer'],
+      ['B', 8, 'violin', 'guitar:pick strings:pad bass:soft cello:guide perc:shaker'], ['A', 8, 'piano', 'pizz:off bass:soft perc:clock'], ['B', 8, 'flute', 'piano:ostinato strings:pad bass:soft perc:shaker']] },
+
   // the last screen: everybody plays the lullaby together
   ending: { bpm: 76, key: 5, bar: 16, A: LULLABY_A, B: LULLABY_B, form: [
     ['A', 8, 'piano', 'piano:tenths guitar:pick'],
